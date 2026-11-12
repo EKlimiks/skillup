@@ -80,12 +80,7 @@ function screenToday() {
     <div class="hero__top">
       <div>
         <div class="hero__hi">Сегодня</div>
-        <div class="hero__streak">
-          <span class="flame">🔥</span>
-          <b>${S.streak}</b> ${plural(S.streak, 'день', 'дня', 'дней')} подряд
-          ${S.freezes > 0 ? `<span class="freeze" title="Заморозка сохранит серию при пропуске">❄ ${S.freezes}</span>` : ''}
-        </div>
-        <div class="hero__hearts" title="Сердечки: ошибка — минус одно, вернётся через 30 минут">
+        <div class="hero__hearts" title="Сердечки: ошибка — минус одно, вернётся через 10 минут">
           ${'❤️'.repeat(Math.max(0, heartsNow()))}
         </div>
       </div>
@@ -253,7 +248,6 @@ function screenStats() {
   <div class="grid2">
     ${statCard(total, 'всего ответов')}
     ${statCard(acc + '%', 'правильных')}
-    ${statCard(S.bestStreak, 'лучшая серия')}
     ${statCard(S.stats.lessonsDone, 'уроков пройдено')}
     ${statCard(activeDays(), 'дней занятий')}
     ${statCard(lv.level, 'уровень')}
@@ -425,7 +419,6 @@ function screenMe() {
   <div class="grid2" style="margin-top:14px">
     ${statCard(lv.level, 'уровень')}
     ${statCard(S.xp, 'опыта')}
-    ${statCard(S.streak, 'серия дней')}
     ${statCard(acc + '%', 'точность')}
     ${statCard(got, 'награды')}
     ${statCard(S.stats.mastered, 'освоено')}
@@ -476,14 +469,6 @@ function screenMe() {
           <i>Сразу 5 из 5 — не ждать полчаса</i>
         </div>
         <button class="shop__buy" id="buy-hearts" ${heartsNow() >= 5 ? 'disabled' : ''}>30 💎</button>
-      </div>
-      <div class="shop__i">
-        <div class="shop__ico">❄️</div>
-        <div class="shop__body">
-          <b>Заморозка серии</b>
-          <i>Спасёт серию при пропуске · сейчас ${S.freezes}</i>
-        </div>
-        <button class="shop__buy" id="buy-freeze">20 💎</button>
       </div>
     </div>
   </div>
@@ -1151,14 +1136,6 @@ function bind() {
     render();
     toast('Сердечки восстановлены!', 'quest');
   });
-  on('#buy-freeze', 'click', () => {
-    if ((S.gems || 0) < 20) { toast('Не хватает гемов', 'info'); return; }
-    S.gems -= 20;
-    S.freezes = (S.freezes || 0) + 1;
-    save();
-    render();
-    toast('Заморозка куплена', 'quest');
-  });
 
   /* озвучка фразы */
   on('#speak', 'click', () => {
@@ -1211,7 +1188,7 @@ setInterval(() => {
   const key = 'notified.' + today();
   if (localStorage.getItem(key)) return;
   localStorage.setItem(key, '1');
-  new Notification('SkillUp', { body: 'Пора позаниматься — серия ждёт!', icon: 'icon-192.png' });
+  new Notification('SkillUp', { body: 'Пора позаниматься — карточки ждут!', icon: 'icon-192.png' });
 }, 60000);
 
 /* ─────────────── режим фокусировки ─────────────── */

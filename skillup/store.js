@@ -2,7 +2,7 @@
    SkillUp — состояние и правила.
 
    Здесь живёт вся логика, независимая от интерфейса: интервальное
-   повторение, опыт и уровни, серия дней, ежедневные задания и
+   повторение, опыт и уровни, ежедневные задания и
    достижения. Всё хранится в localStorage, поэтому приложение
    работает без интернета и без сервера.
    ═══════════════════════════════════════════════════════════════ */
@@ -179,7 +179,6 @@ function completeFocus(minutes) {
   addGems(5);
   addMinutes(minutes);
   /* фокус держит серию: день считается активным */
-  touchStreak();
   checkAchievements();
   save();
 }
@@ -239,7 +238,6 @@ function review(cardId, q) {
   const hour = new Date().getHours();
   if (hour >= 23) S.lateSessions = (S.lateSessions || 0) + 1;
   if (hour < 7) S.earlySessions = (S.earlySessions || 0) + 1;
-  touchStreak();
   checkAchievements();
   save();
   return c;
@@ -293,40 +291,6 @@ function newCards(limit) {
     }
   }
   return out.slice(0, limit);
-}
-
-/* ─────────────── серия дней ─────────────── */
-
-function touchStreak() {
-  const d = today();
-  if (S.lastActive === d) return;
-
-  const yesterday = daysAgo(1);
-
-  if (S.lastActive === yesterday) {
-    S.streak++;
-  } else if (S.lastActive === null) {
-    S.streak = 1;
-  } else {
-    /* пропуск. Если есть заморозка — тратим её и серия выживает */
-    const gap = Math.round((new Date(d) - new Date(S.lastActive)) / DAY);
-    if (gap === 2 && S.freezes > 0) {
-      S.freezes--;
-      S.streak++;
-      toast('Серия сохранена заморозкой', 'freeze');
-    } else {
-      S.streak = 1;
-    }
-  }
-  S.lastActive = d;
-  S.bestStreak = Math.max(S.bestStreak, S.streak);
-}
-
-/** Сколько дней осталось до потери серии (для подсказки). */
-function streakAlive() {
-  if (!S.lastActive) return false;
-  const d = today();
-  return S.lastActive === d || S.lastActive === daysAgo(1);
 }
 
 /* ─────────────── ежедневные задания ─────────────── */
