@@ -40,6 +40,23 @@ function progressRing(percent, size, stroke, color) {
 
 /* ─────────────── экран «Сегодня» ─────────────── */
 
+function installCard() {
+  try { if (localStorage.getItem('skillup.installHidden')) return ''; } catch (e) { /* приватный режим */ }
+  const standalone = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone;
+  if (standalone) return '';
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const how = ios ? 'Safari → «Поделиться» → «На экран Домой»' : 'Меню «⋮» → «Установить приложение»';
+  return `<div class="card card--pad install">
+    <div class="install__row">
+      <div>
+        <b>Установить на телефон</b>
+        <p class="muted-note" style="margin:4px 0 0">${how}</p>
+      </div>
+      <button class="icon" id="install-hide" aria-label="Скрыть">✕</button>
+    </div>
+  </div>`;
+}
+
 function screenToday() {
   const lv = levelInfo(S.xp);
   /* повторение — только выученные карточки, у которых подошёл срок.
@@ -98,6 +115,8 @@ function screenToday() {
       <span>${plantStage()[1]} · уровень ${lv.level}</span>
     </div>
   </div>
+
+  ${installCard()}
 
   <div class="card card--goal">
     <div class="goal">
@@ -1103,6 +1122,11 @@ function bind() {
   on('#to-qr', 'click', () => { location.href = 'qr.html'; });
 
   /* установка приложения: кнопка работает через событие браузера */
+  on('#install-hide', 'click', () => {
+    try { localStorage.setItem('skillup.installHidden', '1'); } catch (e) { /* ничего */ }
+    render();
+  });
+
   on('#install-app', 'click', async () => {
     if (!window.__install) return;
     window.__install.prompt();

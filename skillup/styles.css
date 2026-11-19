@@ -898,3 +898,25 @@ body{
   border:none;background:transparent;font-size:1rem;cursor:pointer;padding:2px 6px;
   vertical-align:middle;
 }
+
+/* ─────────── мобильная адаптация ─────────── */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{min-height:100dvh}
+input,textarea,select{font-size:16px}
+button{touch-action:manipulation}
+
+.install__row{display:flex;gap:12px;align-items:flex-start;justify-content:space-between}
+.install .icon{flex:0 0 auto}
+
+@media (min-width:640px){
+  .nav{left:50%;right:auto;transform:translateX(-50%);width:100%;max-width:640px;border-radius:20px 20px 0 0}
+}
+@media (min-width:720px){
+  .nav{max-width:720px}
+}
+@media (min-width:1024px){
+  .nav{max-width:780px}
+}
+@media (display-mode:standalone){
+  body{padding-bottom:calc(84px + var(--safe))}
+}
