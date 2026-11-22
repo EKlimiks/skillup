@@ -31,7 +31,7 @@ function screenOnboarding() {
         </div>
         <h1 class="ob__title">SkillUp</h1>
       </div>
-      <p class="ob__lead">Развивайте навыки короткими уроками.<br>По 5 минут в день — и через месяц заметите разницу.</p>
+      <p class="ob__lead">Изучайте новое короткими уроками и возвращайтесь к карточкам, когда их пора повторить.</p>
       <div class="ob__feats">
         <div class="ob__feat"><b>${SKILLS.reduce((n, s) => n + s.lessons.reduce((m, l) => m + l.cards.length, 0), 0)}</b><span>карточек</span></div>
         <div class="ob__feat"><b>${SKILLS.length}</b><span>навыков</span></div>
@@ -46,13 +46,12 @@ function screenOnboarding() {
   if (cur === 'how') {
     const cards = [
       ['📘', 'Короткие уроки', 'Теория на 3–5 минут, сразу за ней — карточки для закрепления'],
-      ['🔁', 'Умное повторение', 'Карточки возвращаются ровно тогда, когда вы готовы их забыть'],
+      ['🔁', 'Интервальное повторение', 'После удачных ответов карточка будет появляться реже'],
       ['📈', 'Видимый прогресс', 'Опыт, уровни, гемы и карта развития навыков'],
     ];
     return `<div class="ob">
       <div class="ob__steps">${dots}</div>
       <h1 class="ob__h">Как это работает</h1>
-      <p class="ob__lead2">Три вещи, на которых держится SkillUp</p>
       <div class="ob__cards">
         ${cards.map((c, i) => `<div class="ob__card" style="animation-delay:${i * 90}ms">
           <span class="ob__ico">${c[0]}</span>
@@ -87,14 +86,13 @@ function screenOnboarding() {
   }
 
   /* выбор навыков */
-  const all = obPicked.length === 0;
   return `<div class="ob">
     <div class="ob__steps">${dots}</div>
     <h1 class="ob__h">Что интересно?</h1>
     <p class="ob__lead2">Отметьте навыки, которые хотите развивать. Можно выбрать несколько или все.</p>
     <div class="ob__skills">
       ${SKILLS.map((s) => `<button class="ob__skill ${obPicked.includes(s.id) ? 'is-on' : ''}"
-          data-pick="${s.id}" style="--c:${s.color}">
+          data-pick="${s.id}" aria-pressed="${obPicked.includes(s.id)}">
         <span class="ob__sico" style="background:${s.color}22;color:${s.color}">${s.icon}</span>
         <span class="ob__sname">${esc(s.name)}</span>
         <span class="ob__scheck">${obPicked.includes(s.id) ? '✓' : ''}</span>
@@ -146,92 +144,88 @@ function finishOnboarding() {
 
 /* ─────────────── вход и регистрация ─────────────── */
 
+/* Вход и регистрация. */
+
 let authMode = 'login';
 let authBusy = false;
-let authError = '';
 
 function screenAuth() {
   const isLogin = authMode === 'login';
-  return `<div class="ob">
-    <h1 class="ob__h" style="margin-top:18px">${isLogin ? 'Вход' : 'Регистрация'}</h1>
+  return `<div class="ob auth">
+    <div class="auth__brand"><span class="brand-mark" aria-hidden="true">↗</span>SkillUp</div>
+    <h1 class="ob__h" tabindex="-1">${isLogin ? 'Вход в SkillUp' : 'Создать аккаунт'}</h1>
     <p class="ob__lead2">${isLogin
-      ? 'Аккаунт обязателен: без него карточки и уроки недоступны.'
-      : 'Создайте аккаунт, чтобы учиться. Прогресс хранится на сервере и переносится между устройствами.'}</p>
+      ? 'Войдите, чтобы открыть уроки и свой прогресс.'
+      : 'С аккаунтом можно продолжить обучение на другом устройстве.'}</p>
 
-    <div class="card card--pad">
+    <form class="card card--pad auth__form" id="auth-form">
       ${isLogin ? '' : `<label class="fld"><span>Имя</span>
-        <input id="au-name" type="text" autocomplete="name" placeholder="Как вас зовут"></label>`}
-      <label class="fld"><span>E-mail</span>
-        <input id="au-email" type="email" autocomplete="email" inputmode="email" placeholder="you@example.com"></label>
+        <input id="au-name" name="name" type="text" autocomplete="name" required></label>`}
+      <label class="fld"><span>Электронная почта</span>
+        <input id="au-email" name="email" type="email" autocomplete="username" required></label>
       <label class="fld"><span>Пароль</span>
-        <input id="au-pass" type="password" autocomplete="${isLogin ? 'current-password' : 'new-password'}" placeholder="Минимум 8 символов"></label>
-      ${isLogin ? '' : `<label class="fld"><span>Повторите пароль</span>
-        <input id="au-pass2" type="password" autocomplete="new-password" placeholder="Ещё раз"></label>`}
+        <input id="au-pass" name="password" type="password" autocomplete="${isLogin ? 'current-password' : 'new-password'}" required ${isLogin ? '' : 'minlength="8" aria-describedby="auth-password-hint"'}></label>
+      ${isLogin ? '' : `<p class="field-note" id="auth-password-hint">Минимум 8 символов</p>
+      <label class="fld"><span>Повторите пароль</span>
+        <input id="au-pass2" name="password_confirmation" type="password" autocomplete="new-password" minlength="8" required></label>`}
 
-      ${authError ? `<div class="fld__err">${esc(authError)}</div>` : ''}
-
-      <button class="btn btn--primary" id="au-go" ${authBusy ? 'disabled' : ''}>
-        ${authBusy ? 'Подождите…' : (isLogin ? 'Войти' : 'Создать аккаунт')}
+      <p class="fld__err" id="au-error" role="alert" hidden></p>
+      <button class="btn btn--primary" id="au-go" type="submit">
+        ${isLogin ? 'Войти' : 'Создать аккаунт'}
       </button>
-      <button class="btn btn--quiet" id="au-switch">
-        ${isLogin ? 'Нет аккаунта — зарегистрироваться' : 'Уже есть аккаунт — войти'}
+      <button class="btn btn--quiet" id="au-switch" type="button">
+        ${isLogin ? 'Зарегистрироваться' : 'У меня уже есть аккаунт'}
       </button>
-    </div>
-
-    <div class="card card--pad auth-note">
-      <b>Про вход через Google и Apple</b>
-      <p>Он требует ключей OAuth, которые выдаёт Google и Apple только владельцу
-      приложения. Пока ключей нет, кнопки не показываю — чтобы не делать вид,
-      что вход работает. Вход по e-mail и паролю — настоящий.</p>
-    </div>
+    </form>
   </div>`;
 }
 
 function bindAuth() {
-  const on = (sel, fn) => {
-    const el = document.querySelector(sel);
-    if (el) el.addEventListener('click', fn);
-  };
-
-  on('#auth-back', () => { authError = ''; render(); });
-  on('#au-switch', () => {
+  document.getElementById('au-switch').addEventListener('click', () => {
     authMode = authMode === 'login' ? 'register' : 'login';
-    authError = '';
     render();
+    document.querySelector('.auth .ob__h')?.focus();
   });
-  on('#au-go', doAuth);
+  document.getElementById('auth-form').addEventListener('submit', doAuth);
 }
 
-async function doAuth() {
-  const email = (document.getElementById('au-email')?.value || '').trim();
-  const pass = document.getElementById('au-pass')?.value || '';
-  const name = document.getElementById('au-name')?.value.trim() || '';
-  const pass2 = document.getElementById('au-pass2')?.value || '';
+async function doAuth(event) {
+  event.preventDefault();
+  if (authBusy) return;
 
-  authError = '';
-  if (!email || !email.includes('@')) { authError = 'Укажите корректный e-mail'; return render(); }
-  if (pass.length < 8) { authError = 'Пароль должен быть не короче 8 символов'; return render(); }
-  if (authMode === 'register' && !name) { authError = 'Укажите имя'; return render(); }
-  if (authMode === 'register' && pass !== pass2) { authError = 'Пароли не совпадают'; return render(); }
+  const form = event.currentTarget;
+  const data = new FormData(form);
+  const isLogin = authMode === 'login';
+  const email = data.get('email').trim();
+  const pass = data.get('password');
+  const name = data.get('name')?.trim();
+  const pass2 = data.get('password_confirmation');
+  const note = form.querySelector('#au-error');
+  const submit = form.querySelector('#au-go');
+  const showError = (message) => { note.textContent = message; note.hidden = false; };
 
+  if (!isLogin && !name) { showError('Укажите имя'); return; }
+  if (!isLogin && pass !== pass2) { showError('Пароли не совпадают'); return; }
+  note.hidden = true;
   authBusy = true;
-  render();
+  for (const control of form.elements) control.disabled = true;
+  form.setAttribute('aria-busy', 'true');
+  submit.textContent = 'Подождите…';
 
   try {
-    const out = authMode === 'login'
-      ? await apiLogin(email, pass)
-      : await apiRegister(name, email, pass, pass2);
-    authBusy = false;
-    authError = '';
+    if (isLogin) await apiLogin(email, pass);
+    else await apiRegister(name, email, pass, pass2);
+    if (!loggedIn()) throw new Error('Войдите в аккаунт ещё раз');
     screen = null;
     tab = 'today';
-    toast(authMode === 'login' ? 'Вы вошли' : 'Аккаунт создан', 'quest');
+    toast(isLogin ? 'Вы вошли' : 'Аккаунт создан', 'quest');
     render();
-    /* статус синхронизации виден в профиле */
-    setSyncState('ok');
-  } catch (e) {
+  } catch (error) {
+    showError(error.message || 'Не удалось выполнить запрос');
+  } finally {
     authBusy = false;
-    authError = e.message || 'Не удалось выполнить запрос';
-    render();
+    for (const control of form.elements) control.disabled = false;
+    form.removeAttribute('aria-busy');
+    submit.textContent = isLogin ? 'Войти' : 'Создать аккаунт';
   }
 }

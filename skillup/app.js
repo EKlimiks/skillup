@@ -17,7 +17,9 @@ function toast(text, kind) {
   const box = document.createElement('div');
   box.className = 'toast toast--' + (kind || 'info');
   box.textContent = text;
-  document.getElementById('toasts').appendChild(box);
+  const stack = document.getElementById('toasts');
+  if (stack.childElementCount >= 3) stack.firstElementChild.remove();
+  stack.appendChild(box);
   setTimeout(() => box.classList.add('out'), 2400);
   setTimeout(() => box.remove(), 3000);
 }
@@ -30,8 +32,8 @@ function progressRing(percent, size, stroke, color) {
   const r = (size - stroke) / 2;
   const c = 2 * Math.PI * r;
   const off = c - (percent / 100) * c;
-  return `<svg class="ring" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
-    <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="${stroke}"/>
+  return `<svg class="ring" aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
+    <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="currentColor" stroke-opacity=".14" stroke-width="${stroke}"/>
     <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${color}" stroke-width="${stroke}"
       stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${off}"
       transform="rotate(-90 ${size / 2} ${size / 2})" style="transition:stroke-dashoffset .6s cubic-bezier(.4,0,.2,1)"/>
@@ -40,147 +42,121 @@ function progressRing(percent, size, stroke, color) {
 
 /* ─────────────── экран «Сегодня» ─────────────── */
 
-function installCard() {
-  try { if (localStorage.getItem('skillup.installHidden')) return ''; } catch (e) { /* приватный режим */ }
-  const standalone = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone;
-  if (standalone) return '';
-  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
-  const how = ios ? 'Safari → «Поделиться» → «На экран Домой»' : 'Меню «⋮» → «Установить приложение»';
-  return `<div class="card card--pad install">
-    <div class="install__row">
-      <div>
-        <b>Установить на телефон</b>
-        <p class="muted-note" style="margin:4px 0 0">${how}</p>
-      </div>
-      <button class="icon" id="install-hide" aria-label="Скрыть">✕</button>
-    </div>
-  </div>`;
-}
-
 function screenToday() {
   const lv = levelInfo(S.xp);
-  /* повторение — только выученные карточки, у которых подошёл срок.
-     Новые карточки попадают сюда лишь через уроки. */
-  const due = dueCards();
+  const queue = dueCards().length;
   const goal = S.settings.goal;
   const done = S.days[today()] || 0;
   const percent = Math.min(100, Math.round((done / goal) * 100));
-  const quests = questsToday();
-  const queue = due.length;
-  const initial = loggedIn() && auth.user && auth.user.name
-    ? auth.user.name.trim()[0].toUpperCase() : '☺';
+  const skills = pickedSkills();
+  const nextSkill = skills.find((skill) => nextLesson(skill));
+  const next = nextSkill && nextLesson(nextSkill);
+  const hearts = heartsNow();
+  const initial = auth.user?.name?.trim().charAt(0).toUpperCase() || 'У';
+  const date = new Intl.DateTimeFormat('ru', { weekday: 'long', day: 'numeric', month: 'long' }).format();
 
-  const questRows = quests.list.map((q) => {
+  const questRows = questsToday().list.map((q) => {
     const def = QUESTS.find((x) => x.id === q.id);
-    const text = def.text.replace('{n}', q.need);
-    const pct = Math.min(100, Math.round((q.progress / q.need) * 100));
+    const percent = Math.min(100, Math.round((q.progress / q.need) * 100));
     return `<div class="quest ${q.done ? 'is-done' : ''}">
-      <div class="quest__ico">${q.done ? '✓' : '○'}</div>
+      <span class="quest__ico" aria-hidden="true">${q.done ? '✓' : def.icon}</span>
       <div class="quest__body">
-        <div class="quest__text">${esc(text)}</div>
-        <div class="quest__bar"><i style="width:${pct}%"></i></div>
+        <div class="quest__text">${esc(def.text.replace('{n}', q.need))}</div>
+        <div class="quest__bar"><i style="width:${percent}%"></i></div>
       </div>
-      <div class="quest__xp">+${def.xp}</div>
+      <div class="quest__score">
+        <b>+${def.xp} XP</b>
+        <span>${q.done ? 'Готово' : `${q.progress} / ${q.need}`}</span>
+      </div>
     </div>`;
   }).join('');
 
-  return `
-  <div class="topbar">
-    <div class="topbar__brand">⚡ Skill<span>Up</span></div>
+  return `<header class="topbar">
+    <div>
+      <div class="topbar__brand"><span class="brand-mark" aria-hidden="true">↗</span>SkillUp</div>
+      <p class="topbar__date">${esc(date)}</p>
+      <h1 class="h1">Сегодня</h1>
+    </div>
     <div class="topbar__right">
-      <span class="topbar__gems" title="Гемы — валюта приложения">💎 ${S.gems || 0}</span>
+      <span class="topbar__gems" aria-label="Гемы: ${S.gems}"><span aria-hidden="true">◆</span> ${S.gems}</span>
       <button class="topbar__me" id="to-me" aria-label="Профиль">${esc(initial)}</button>
     </div>
-  </div>
+  </header>
 
-  <div class="hero">
-    <div class="hero__top">
-      <div>
-        <div class="hero__hi">Сегодня</div>
-        <div class="hero__hearts" title="Сердечки: ошибка — минус одно, вернётся через 10 минут">
-          ${'❤️'.repeat(Math.max(0, heartsNow()))}
+  <div class="today-grid">
+    <div class="today-stack">
+      <section class="hero" aria-labelledby="hero-title">
+        <div class="hero__copy">
+          <p class="hero__eyebrow">${queue ? 'Интервальное повторение' : next ? esc(nextSkill.name) + ' · ' + next.minutes + ' мин' : 'Ваши навыки'}</p>
+          <h2 id="hero-title">${queue ? 'Время повторить' : next ? esc(next.title) : 'Все уроки пройдены'}</h2>
+          <p>${queue
+            ? `На сегодня: ${queue} ${plural(queue, 'карточка', 'карточки', 'карточек')}.`
+            : next ? esc(nextSkill.about) : 'Откройте каталог, чтобы вернуться к знакомой теме.'}</p>
+          <button class="btn btn--primary" id="start" ${!queue && next ? `data-next-lesson="${next.id}"` : ''}>
+            ${queue ? 'Повторить карточки' : next ? 'Открыть урок' : 'К списку навыков'} <span aria-hidden="true">↗</span>
+          </button>
         </div>
-      </div>
-      <div class="lvl">
-        ${progressRing(lv.percent, 74, 6, '#a78bfa')}
-        <div class="lvl__in">
-          <b>${lv.level}</b>
-          <span>уровень</span>
+        <div class="hero__level">
+          <span class="hero__plant" aria-hidden="true">${plantStage()[0]}</span>
+          <b>Уровень ${lv.level}</b>
+          <div class="hero__meter" aria-hidden="true"><i style="width:${lv.percent}%"></i></div>
+          <span>${lv.into} / ${lv.need} XP</span>
         </div>
+      </section>
+
+      <section aria-labelledby="skills-today-title">
+        <h2 class="sect" id="skills-today-title">Мои навыки</h2>
+        <div class="skills-mini">
+          ${skills.map((s) => {
+            const p = skillProgress(s);
+            return `<button class="mini" data-skill="${s.id}">
+              <span class="mini__ico" aria-hidden="true" style="--skill:${s.color}">${s.icon}</span>
+              <span class="mini__name">${esc(s.name)}</span>
+              <span class="mini__count">${p.lessonsDone} из ${p.lessons} уроков</span>
+              <span class="mini__bar"><i style="width:${p.percent}%;background:${s.color}"></i></span>
+            </button>`;
+          }).join('')}
+        </div>
+      </section>
+
+      <div class="quick-actions">
+        <button class="card--mapbtn" id="to-map">
+          <span class="mapbtn__ico" aria-hidden="true">⌘</span>
+          <span class="mapbtn__body"><b>Карта развития</b><i>Порядок уроков и прогресс</i></span>
+          <span class="mapbtn__go" aria-hidden="true">›</span>
+        </button>
+        <button class="card--mapbtn" id="to-focus">
+          <span class="mapbtn__ico" aria-hidden="true">◷</span>
+          <span class="mapbtn__body"><b>Таймер фокуса</b><i>От 5 до 45 минут</i></span>
+          <span class="mapbtn__go" aria-hidden="true">›</span>
+        </button>
       </div>
     </div>
-    <div class="hero__xp">${lv.into} / ${lv.need} XP до следующего уровня</div>
-    <div class="hero__grow" title="Визуальный прогресс: растение растёт с уровнем">
-      <span class="hero__grow-ico">${plantStage()[0]}</span>
-      <span>${plantStage()[1]} · уровень ${lv.level}</span>
+
+    <div class="today-stack">
+      <section class="card card--pad daily-card" aria-labelledby="daily-title">
+        <h2 id="daily-title">Цель на день</h2>
+        <div class="daily-card__content">
+          <div class="goal">
+            ${progressRing(percent, 100, 7, percent >= 100 ? 'var(--ok)' : 'var(--accent)')}
+            <div class="goal__in"><b>${done}</b><span>из ${goal}</span></div>
+          </div>
+          <div class="goal__text">
+            <b>${percent >= 100 ? 'Цель выполнена' : `Ещё ${goal - done} ${plural(goal - done, 'ответ', 'ответа', 'ответов')}`}</b>
+            <span class="muted-note">${percent >= 100 ? 'На сегодня достаточно' : 'До дневной цели'}</span>
+          </div>
+        </div>
+        <div class="daily-card__hearts"><span>Сердечки</span><b>${hearts} / ${HEARTS_MAX} <span aria-hidden="true">♥</span></b></div>
+      </section>
+
+      <section aria-labelledby="quests-title">
+        <h2 class="sect" id="quests-title">Задания дня</h2>
+        <div class="card card--pad daily-quests">${questRows}</div>
+      </section>
+
+      ${isMonday() ? `<section><h2 class="sect">Итоги прошлой недели</h2>
+        <div class="card card--pad">${weekCard()}</div></section>` : ''}
     </div>
-  </div>
-
-  ${installCard()}
-
-  <div class="card card--goal">
-    <div class="goal">
-      ${progressRing(percent, 120, 9, percent >= 100 ? '#4ade80' : '#a78bfa')}
-      <div class="goal__in">
-        <b>${done}</b>
-        <span>из ${goal}</span>
-      </div>
-    </div>
-    <div class="goal__text">
-      <div class="goal__title">${percent >= 100 ? 'Цель дня выполнена!' : 'Цель на сегодня'}</div>
-      <div class="goal__sub">${percent >= 100
-        ? 'Отличная работа. Можно продолжить или отдохнуть.'
-        : `Осталось ${goal - done} ${plural(goal - done, 'ответ', 'ответа', 'ответов')}`}</div>
-      <button class="btn btn--primary" id="start">
-        ${queue > 0 ? `Повторить · ${queue} ${plural(queue, 'карточка', 'карточки', 'карточек')}` : 'Всё повторено — начните урок'}
-      </button>
-    </div>
-  </div>
-
-  <button class="card--mapbtn" id="to-map">
-    <span class="mapbtn__ico">⌘</span>
-    <span class="mapbtn__body">
-      <b>Карта развития</b>
-      <i>Уроки открываются по очереди — смотрите, что дальше</i>
-    </span>
-    <span class="mapbtn__go">›</span>
-  </button>
-
-  <button class="card--mapbtn" id="to-focus">
-    <span class="mapbtn__ico">⏱</span>
-    <span class="mapbtn__body">
-      <b>Режим фокусировки</b>
-      <i>Таймер без отвлечений — за сессию опыт и активный день</i>
-    </span>
-    <span class="mapbtn__go">›</span>
-  </button>
-
-  <h2 class="sect">Задания на день</h2>
-  <div class="card card--pad">${questRows}</div>
-
-  ${isMonday() ? `<h2 class="sect">Итоги прошлой недели</h2>
-  <div class="card card--pad">
-    ${weekCard()}
-  </div>` : ''}
-
-  <h2 class="sect">Продолжить обучение</h2>
-  <div class="skills-mini">
-    ${pickedSkills().map((s) => {
-      const p = skillProgress(s);
-      return `<button class="mini" data-skill="${s.id}">
-        <span class="mini__ico" style="background:${s.color}22;color:${s.color}">${s.icon}</span>
-        <span class="mini__name">${esc(s.name)}</span>
-        <span class="mini__bar"><i style="width:${p.percent}%;background:${s.color}"></i></span>
-      </button>`;
-    }).join('')}
-  </div>
-
-  <h2 class="sect">Как это работает</h2>
-  <div class="card card--pad muted-note">
-    Карточки возвращаются по алгоритму интервального повторения: то, что вы
-    помните хорошо, показывается всё реже, а трудное — чаще. Это работает
-    не «потому что надо», а по математике: интервал умножается на
-    коэффициент лёгкости каждой карточки.
   </div>`;
 }
 
@@ -217,27 +193,27 @@ function weekCard() {
 
 function screenSkills() {
   return `<h1 class="h1">Навыки</h1>
-  <p class="lead">Четыре направления. Внутри каждого — короткие уроки по 3–5 минут.</p>
-  ${SKILLS.map((s) => {
+  <p class="lead">${SKILLS.length} направлений с уроками по 3–5 минут.</p>
+  <div class="skills-grid">${SKILLS.map((s) => {
     const p = skillProgress(s);
-    return `<div class="card card--skill" style="--accent:${s.color}">
+    const target = nextLesson(s);
+    return `<section class="card card--skill" style="--skill:${s.color}">
       <div class="skill__head">
-        <span class="skill__ico" style="background:${s.color}22;color:${s.color}">${s.icon}</span>
+        <span class="skill__ico" aria-hidden="true">${s.icon}</span>
         <div class="skill__meta">
           <div class="skill__name">${esc(s.name)}</div>
           <div class="skill__about">${esc(s.about)}</div>
         </div>
-        <div class="skill__pct">${p.percent}%</div>
+        <div class="skill__pct">${p.lessonsDone} / ${p.lessons}</div>
       </div>
       <div class="bar"><i style="width:${p.percent}%;background:${s.color}"></i></div>
       <div class="skill__lessons">
         ${s.lessons.map((l) => {
           const done = !!S.lessons[l.id];
           const opened = seenLesson(l.id);
-          const target = nextLesson(s);
           const locked = !done && target && target.id !== l.id;
-          return `<button class="lesson ${done ? 'is-done' : ''}" data-lesson="${l.id}" ${locked ? 'disabled' : ''}>
-            <span class="lesson__dot" style="${done ? `background:${s.color}` : ''}">${locked ? '🔒' : ''}</span>
+          return `<button class="lesson ${done ? 'is-done' : locked ? '' : 'is-current'}" data-lesson="${l.id}" ${locked ? 'disabled' : ''}>
+            <span class="lesson__dot" aria-hidden="true">${done ? '✓' : locked ? '·' : '→'}</span>
             <span class="lesson__body">
               <span class="lesson__title">${esc(l.title)}</span>
               <span class="lesson__sub">${l.cards.length} ${plural(l.cards.length, 'карточка', 'карточки', 'карточек')} · ${l.minutes} мин${opened && !done ? ' · начат' : ''}${locked ? ' · закрыт' : ''}</span>
@@ -246,8 +222,8 @@ function screenSkills() {
           </button>`;
         }).join('')}
       </div>
-    </div>`;
-  }).join('')}`;
+    </section>`;
+  }).join('')}</div>`;
 }
 
 /* ─────────────── экран «Статистика» ─────────────── */
@@ -396,8 +372,7 @@ function screenMe() {
   const total = S.stats.totalAnswers;
   const acc = total ? Math.round((S.stats.correct / total) * 100) : 0;
   const got = Object.keys(S.achievements).length;
-  const initial = loggedIn() && auth.user && auth.user.name
-    ? auth.user.name.trim()[0].toUpperCase() : '?';
+  const initial = auth.user?.name?.trim().charAt(0).toUpperCase() || 'У';
 
   const account = loggedIn()
     ? `<div class="card card--pad who">
@@ -405,7 +380,7 @@ function screenMe() {
         <div class="who__body">
           <b>${esc(auth.user?.name || 'Пользователь')}</b>
           <i>${esc(auth.user?.email || '')}</i>
-          <span class="synced"></span>
+          <span class="synced" role="status"></span>
         </div>
       </div>
       <div class="card card--pad">
@@ -451,7 +426,7 @@ function screenMe() {
       <b id="goalVal">${S.settings.goal}</b>
     </label>
     <label class="row">
-      <span>Напоминание вечером</span>
+      <span>Напоминание в ${esc(S.settings.reminderTime)} при открытом SkillUp</span>
       <input type="checkbox" id="remind" ${S.settings.reminder ? 'checked' : ''}>
     </label>
     <label class="row">
@@ -485,7 +460,7 @@ function screenMe() {
         <div class="shop__ico">❤️</div>
         <div class="shop__body">
           <b>Восстановить сердечки</b>
-          <i>Сразу 5 из 5 — не ждать полчаса</i>
+          <i>Сразу 5 из 5</i>
         </div>
         <button class="shop__buy" id="buy-hearts" ${heartsNow() >= 5 ? 'disabled' : ''}>30 💎</button>
       </div>
@@ -510,13 +485,13 @@ function screenMe() {
 
 /* ─────────────── занятие карточками ─────────────── */
 
-function startSession() {
+function startSession(nextId) {
   /* Практика — только карточки, у которых подошёл срок повторения.
      Новые карточки изучаются в уроках, а не «в лоб». */
   const due = dueCards();
   if (!due.length) {
-    toast('Всё повторено — откройте новый урок', 'info');
     tab = 'skills';
+    if (nextId) lessonView = { id: nextId, reading: false };
     render();
     return;
   }
@@ -524,47 +499,20 @@ function startSession() {
   render();
 }
 
-/* Нормализация ответа: регистр, знаки препинания и лишние пробелы
-   не считаются ошибкой — «To Go», «to go!» и «to  go» равноценны. */
-const normAns = (s) => String(s || '').toLowerCase()
-  .replace(/[^\p{L}\p{N} ]/gu, ' ').replace(/\s+/g, ' ').trim();
+/* Сохраняем знаки, влияющие на смысл числа, кода или сокращения. */
+const normAns = (s) => String(s ?? '').normalize('NFKC').toLowerCase()
+  .replace(/ё/g, 'е').replace(/[‘’]/g, "'").replace(/[‐‑–—−]/g, '-')
+  .trim().replace(/[.!?…]+$/u, '').replace(/\s*([,\[\]])\s*/g, '$1')
+  .replace(/\s+/g, ' ');
 
-/**
- * Проверка ответа. Строгая сверка раздражает: «7 часов» и «70» — тоже
- * правильные ответы. Поэтому кроме точного совпадения работают:
- *   • числа — точное совпадение числа или попадание в диапазон («60–80»);
- *   • слова — вариант должен встретиться в ответе целым словом
- *     («мозг» засчитает «это мозг», но не «мозжечок»).
- */
 function checkAnswer(given, accept) {
-  const g = normAns(given);
-  if (!g) return false;
-  for (const raw of accept || []) {
-    const n = normAns(raw);
-    if (!n) continue;
-    if (g === n) return true;
-
-    /* числовой ответ */
-    const numG = g.match(/\d+(?:[.,]\d+)?/);
-    const numsA = n.match(/\d+(?:[.,]\d+)?/g) || [];
-    if (numG && numsA.length) {
-      const v = Number(numG[0]);
-      if (numsA.some((x) => Number(x) === v)) return true;
-      if (numsA.length >= 2 && v >= Number(numsA[0]) && v <= Number(numsA[numsA.length - 1])) return true;
-      continue;
-    }
-
-    /* словесный ответ — целым словом */
-    const re = new RegExp('(^|\\s)' + n + '(\\s|$)');
-    if (n.length >= 3 && re.test(g)) return true;
-    const re2 = new RegExp('(^|\\s)' + g + '(\\s|$)');
-    if (g.length >= 3 && re2.test(n)) return true;
-  }
-  return false;
+  const answer = normAns(given);
+  return !!answer && accept.some((variant) => normAns(variant) === answer);
 }
 
 /** Оценка ответа любого типа: верно → q=4, ошибка → q=1 и минус сердечко. */
 function gradeAnswer(ok, picked) {
+  if (session.answer) return;
   const item = session.queue[session.index];
   const fresh = !S.cards[item.id];
   if (ok) {
@@ -572,29 +520,27 @@ function gradeAnswer(ok, picked) {
     if (fresh) session.gems = (session.gems || 0) + 1;
   } else {
     session.wrong++;
-    loseHeart();
+    spendHeart();
   }
   review(item.id, ok ? 4 : 1);
   session.answer = { ok, picked };
   if (!ok) session.queue.push(item);   // ошибся — карточка вернётся в конце занятия
   /* отклик: звук и лёгкая вибрация на ошибке (Android) */
-  if (ok) snd.ok(); else { snd.bad(); try { navigator.vibrate && navigator.vibrate(60); } catch (e) {} }
-  render();
-  scheduleSync();
+  if (ok) snd.ok(); else { snd.bad(); try { if (S.settings.sound) navigator.vibrate?.(60); } catch (e) {} }
   /* сердечки кончились — занятие на паузе с экраном восстановления */
-  if (S.hearts <= 0) {
-    screen = 'nohearts';
-    render();
-  }
+  if (S.hearts <= 0) screen = 'nohearts';
+  render();
+  document.querySelector('#next, #hearts-continue, #hearts-quit')?.focus({ preventScroll: true });
 }
 
 /** Плашка результата с правильным ответом и объяснением. */
 function feedbackHtml(ok, card) {
   const right = card.options ? esc(card.options[card.a]) : (card.a != null ? esc(card.a) : '');
-  const sound = !card.options && speakable(card.a)
-    ? ' <button class="speak" id="speak" title="Произнести">🔊</button>' : '';
-  return `<div class="fb ${ok ? 'fb--ok' : 'fb--bad'}">
+  const sound = canSpeakAnswer(card)
+    ? ' <button class="speak" id="speak" aria-label="Произнести ответ">🔊</button>' : '';
+  return `<div class="fb ${ok ? 'fb--ok' : 'fb--bad'}" role="status">
     <b>${ok ? 'Верно!' : 'Неверно'}</b>
+    ${!ok && card.type === 'type' ? `<span class="fb__ex">Ваш ответ: ${esc(session.answer.picked)}</span>` : ''}
     ${!ok && right ? ` — правильный ответ: <b>${right}</b>${sound}` : (ok && sound ? sound : '')}
     ${card.explain ? `<span class="fb__ex">${esc(card.explain)}</span>` : ''}
   </div>
@@ -629,17 +575,20 @@ function sessionBody(item) {
       }
       return `<button class="${cls}" data-opt="${origI}" ${ans ? 'disabled' : ''}>${esc(o)}</button>`;
     }).join('');
-    return `<div class="flip__q">${esc(card.q)}</div>
+    return `<h1 class="flip__q" tabindex="-1">${esc(card.q)}</h1>
       <div class="choice">${opts}</div>
       ${ans ? feedbackHtml(ans.ok, card) : ''}`;
   }
 
   if (type === 'type') {
-    return `<div class="flip__q">${esc(card.q)}</div>
+    return `<h1 class="flip__q" tabindex="-1">${esc(card.q)}</h1>
       ${ans ? '' : `
-        <input class="ans-input" id="ans-in" type="text" autocomplete="off"
-          autocapitalize="off" autofocus placeholder="Напишите ответ">
-        <button class="btn btn--primary" id="check">Проверить</button>`}
+        <form id="answer-form">
+          <label for="ans-in" class="field-label">Ваш ответ</label>
+          <input class="ans-input" id="ans-in" type="text" autocomplete="off"
+            autocapitalize="off" spellcheck="false" placeholder="Введите ответ" required>
+          <button class="btn btn--primary" id="check">Проверить</button>
+        </form>`}
       ${ans ? feedbackHtml(ans.ok, card) : ''}`;
   }
 
@@ -658,23 +607,23 @@ function sessionBody(item) {
     }
     const chosen = session.build.chosen;
     const answerRow = chosen
-      .map((origI) => `<button class="tile tile--in" data-back="${origI}">${esc(card.parts[origI])}</button>`).join('');
+      .map((origI) => `<button class="tile tile--in" data-back="${origI}" ${ans ? 'disabled' : ''}>${esc(card.parts[origI])}</button>`).join('');
     const pool = session.build.order
       .filter((origI) => !chosen.includes(origI))
       .map((origI) => `<button class="tile" data-pool="${origI}">${esc(card.parts[origI])}</button>`).join('');
-    return `<div class="flip__q">${esc(card.q)}</div>
+    return `<h1 class="flip__q" tabindex="-1">${esc(card.q)}</h1>
       <div class="tiles">
-        <div class="tiles__row">${answerRow || '<span class="tiles__empty">Собирайте ответ здесь</span>'}</div>
-        <div class="tiles__row tiles__pool">${pool}</div>
+        <div class="tiles__row" aria-label="Ваш ответ">${answerRow || '<span class="tiles__empty">Выберите слова в нужном порядке</span>'}</div>
+        ${pool && !ans ? `<div class="tiles__row tiles__pool" aria-label="Доступные слова">${pool}</div>` : ''}
       </div>
-      ${ans ? '' : `<button class="btn btn--primary" id="check-build" ${chosen.length ? '' : 'disabled'}>Проверить</button>`}
+      ${ans ? '' : `<button class="btn btn--primary" id="check-build" ${chosen.length === card.parts.length ? '' : 'disabled'}>Проверить</button>`}
       ${ans ? feedbackHtml(ans.ok, card) : ''}`;
   }
 
   /* flip — честная самопроверка */
-  return `<div class="flip__q">${esc(card.q)}</div>
+  return `<h1 class="flip__q" tabindex="-1">${esc(card.q)}</h1>
     ${session.revealed
-      ? `<div class="flip__a">${esc(card.a)}${speakable(card.a) ? ' <button class="speak" id="speak" title="Произнести">🔊</button>' : ''}</div>
+      ? `<div class="flip__a" tabindex="-1">${esc(card.a)}${canSpeakAnswer(card) ? ' <button class="speak" id="speak" aria-label="Произнести ответ">🔊</button>' : ''}</div>
          <div class="flip__hint">${esc(card.hint || '')}</div>`
       : `<button class="btn btn--primary" id="reveal">Показать ответ</button>`}`;
 }
@@ -692,12 +641,12 @@ function screenSession() {
 
   return `<div class="sess">
     <div class="sess__top">
-      <button class="icon" id="quit">✕</button>
-      <div class="sess__bar"><i style="width:${pct}%"></i></div>
-      <div class="sess__count"><span class="hearts" title="Сердечки">${'❤️'.repeat(Math.max(0, heartsNow()))}</span> · ${session.correct}✓ ${session.wrong}✗ · ${session.index + 1}/${session.queue.length}</div>
+      <button class="icon" id="quit" aria-label="Выйти из занятия">✕</button>
+      <div class="sess__bar" role="progressbar" aria-label="Прогресс занятия" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div>
+      <div class="sess__count"><span class="hearts" aria-label="Сердечки: ${heartsNow()}">♥ ${heartsNow()}</span> <span>${session.index + 1} / ${session.queue.length}</span></div>
     </div>
 
-    <div class="sess__skill" style="color:${item.skill.color}">
+    <div class="sess__skill">
       ${item.skill.icon} ${esc(item.skill.name)} · ${esc(item.lesson.title)}
       ${isNew ? '<span class="tag">новая</span>' : ''}
       <span class="tag">${typeLabel}</span>
@@ -716,25 +665,45 @@ function screenSession() {
           <button class="rate__b rate__b--good" data-q="4">Хорошо</button>
           <button class="rate__b rate__b--easy" data-q="5">Легко</button>
         </div>
-        <div class="rate__next" id="nextInfo"></div>
       </div>` : ''}
   </div>`;
 }
 
+function finishSession() {
+  if (session.finished) return;
+  const minutes = Math.max(1, Math.round((Date.now() - session.startedAt) / 60000));
+  const lessonId = session.isLesson ? session.queue[0].lesson.id : null;
+  const first = lessonId && !S.lessons[lessonId];
+  if (lessonId) completeLesson(lessonId, session.wrong, minutes);
+  else addMinutes(minutes);
+  session.finished = { minutes, xp: session.correct * 5 + (first ? 40 : 0),
+    gems: (session.gems || 0) + (first ? 10 : 0) };
+}
+
+function advanceSession() {
+  session.index++;
+  session.revealed = false;
+  session.answer = null;
+  render();
+  document.querySelector('.flip__q, #done, #hearts-quit')?.focus({ preventScroll: true });
+}
+
 function sessionDone() {
-  const secs = Math.round((Date.now() - session.startedAt) / 1000);
+  finishSession();
+  const { minutes, xp, gems } = session.finished;
+  const cards = new Set(session.queue.map((item) => item.id)).size;
   const total = session.correct + session.wrong;
   const acc = total ? Math.round((session.correct / total) * 100) : 0;
   return `<div class="done">
     <div class="done__ico">🎉</div>
     <h1 class="h1">Занятие завершено</h1>
-    <p class="lead">${session.queue.length} ${plural(session.queue.length, 'карточка', 'карточки', 'карточек')} за ${Math.max(1, Math.round(secs / 60))} мин</p>
+    <p class="lead">${cards} ${plural(cards, 'карточка', 'карточки', 'карточек')} · ${minutes} мин</p>
     <div class="grid3">
       ${statCard(session.correct, 'верно')}
       ${statCard(session.wrong, 'ошибок')}
       ${statCard(acc + '%', 'точность')}
     </div>
-    <div class="done__gain">+${session.correct * 5} XP · +${session.gems || 0} 💎</div>
+    <div class="done__gain">+${xp} XP${gems ? ` · +${gems} 💎` : ''}</div>
     <button class="btn btn--primary" id="done">Продолжить</button>
   </div>`;
 }
@@ -743,13 +712,14 @@ function sessionDone() {
    после восстановления продолжаем с той же карточки. */
 function screenNoHearts() {
   const canBuy = (S.gems || 0) >= 30;
+  const ready = heartsNow() > 0;
+  const minutes = HEART_REFILL_MS / 60000;
   return `<div class="done">
     <div class="done__ico">💔</div>
-    <h1 class="h1">Сердечки закончились</h1>
-    <p class="lead">Одно сердечко возвращается каждые 30 минут. Занятие на паузе — прогресс не потерян.</p>
-    ${canBuy
-      ? `<button class="btn btn--primary" id="hearts-buy">Восстановить за 30 💎</button>`
-      : `<div class="card card--pad muted-note" style="margin:14px 0">У вас ${S.gems || 0} 💎 — нужно 30. Гемы даются за верные ответы, уроки и задания.</div>`}
+    <h1 class="h1">${ready ? 'Можно продолжить' : 'Сердечки закончились'}</h1>
+    <p class="lead">${ready ? 'Сердечко восстановилось. Продолжите с той же карточки.' : `Одно сердечко восстанавливается за ${minutes} минут. Занятие поставлено на паузу.`}</p>
+    ${ready ? '<button class="btn btn--primary" id="hearts-continue">Продолжить занятие</button>'
+      : canBuy ? '<button class="btn btn--primary" id="hearts-buy">Восстановить за 30 💎</button>' : ''}
     <button class="btn btn--quiet" id="hearts-quit">Завершить занятие</button>
   </div>`;
 }
@@ -763,11 +733,11 @@ function screenLesson() {
 
   if (!lessonView.reading) {
     return `<div class="lesson-view">
-      <button class="icon" id="back">‹</button>
-      <div class="sess__skill" style="color:${skill.color}">${skill.icon} ${esc(skill.name)}</div>
+      <button class="icon back" id="back" aria-label="Назад">‹</button>
+      <div class="sess__skill">${skill.icon} ${esc(skill.name)}</div>
       <h1 class="h1">${esc(lesson.title)}</h1>
       <div class="lead">${lesson.minutes} мин · ${lesson.cards.length} ${plural(lesson.cards.length, 'карточка', 'карточки', 'карточек')}</div>
-      <div class="card card--pad theory">${esc(lesson.theory)}</div>
+      <div class="card card--pad theory">${lesson.theory.split('\n').map((part) => `<p>${esc(part)}</p>`).join('')}</div>
       <button class="btn btn--primary" id="begin">${done ? 'Повторить карточки' : 'Перейти к карточкам'}</button>
     </div>`;
   }
@@ -778,10 +748,13 @@ function screenLesson() {
 
 function render() {
   const nav = document.querySelector('.nav');
-
-  /* сессия переживает перезагрузку страницы: сохраняем её в хранилище
-     при каждой отрисовке и восстанавливаем при запуске */
-  persistSession();
+  const accessible = S.settings.onboarded && loggedIn() && screen !== 'auth';
+  const immersive = !!(session || lessonView);
+  nav.hidden = !accessible || immersive;
+  const page = !accessible ? 'welcome' : immersive ? 'study' : screen || tab;
+  if (document.body.dataset.page !== page || lessonView && !lessonView.reading) window.scrollTo(0, 0);
+  document.body.dataset.page = page;
+  if (session && session.index < session.queue.length && !heartsNow()) screen = 'nohearts';
 
   /* знакомство показывается до всего остального и без нижнего меню,
      чтобы не отвлекать */
@@ -791,7 +764,6 @@ function render() {
     bindOnboarding();
     return;
   }
-  if (nav) nav.hidden = false;
 
   /* Аккаунт обязателен: без него карточки и уроки недоступны.
      Гость видит только знакомство и экран входа. */
@@ -830,15 +802,17 @@ function render() {
     bind();
     /* линии карты считаем после вставки в документ: до этого у узлов
        ещё нет координат */
-    if (tab === 'map') {
-      bindMap();
-      drawMapLines();
-    }
+    if (tab === 'map') { bindMap(); drawMapLines(); }
   }
 
   document.querySelectorAll('.nav__b').forEach((b) => {
-    b.classList.toggle('is-on', b.dataset.tab === tab && !session && !lessonView && !screen);
+    const active = b.dataset.tab === tab && !immersive && !screen;
+    b.classList.toggle('is-on', active);
+    if (active) b.setAttribute('aria-current', 'page');
+    else b.removeAttribute('aria-current');
   });
+  persistSession();
+  setSyncState();
 
   /* кнопка установки: показываем, когда браузер готов, иначе — подсказку */
   const ib = document.getElementById('install-app');
@@ -860,10 +834,10 @@ function bind() {
     if (el) el.addEventListener(ev, fn);
   };
 
-  on('#start', 'click', startSession);
+  on('#start', 'click', (e) => startSession(e.currentTarget.dataset.nextLesson));
 
   document.querySelectorAll('[data-skill]').forEach((b) => {
-    b.addEventListener('click', () => { tab = 'skills'; render(); });
+    b.addEventListener('click', () => { mapSkill = b.dataset.skill; tab = 'map'; render(); });
   });
 
   document.querySelectorAll('[data-lesson]').forEach((b) => {
@@ -889,7 +863,11 @@ function bind() {
 
   on('#back', 'click', () => { lessonView = null; render(); });
 
-  on('#reveal', 'click', () => { session.revealed = true; render(); });
+  on('#reveal', 'click', () => {
+    session.revealed = true;
+    render();
+    document.querySelector('.flip__a')?.focus();
+  });
 
   /* выбор варианта — оценка автоматическая */
   document.querySelectorAll('[data-opt]').forEach((b) => {
@@ -899,19 +877,12 @@ function bind() {
   });
 
   /* ввод ответа — сверяем с допустимыми формулировками */
-  on('#check', 'click', () => {
+  on('#answer-form', 'submit', (e) => {
+    e.preventDefault();
     const item = session.queue[session.index];
     const given = (document.getElementById('ans-in') || {}).value || '';
     if (!given.trim()) return;
     gradeAnswer(checkAnswer(given, item.card.accept || []), given);
-  });
-
-  /* Enter в поле ввода — то же, что нажать «Проверить» */
-  on('#ans-in', 'keydown', (e) => {
-    if (e.key === 'Enter') {
-      const btn = document.getElementById('check');
-      if (btn) btn.click();
-    }
   });
 
   /* плитки-слова: в ответ и обратно */
@@ -920,6 +891,7 @@ function bind() {
       if (!session.build) return;
       session.build.chosen.push(Number(b.dataset.pool));
       render();
+      document.querySelector('[data-pool], #check-build')?.focus();
     });
   });
   document.querySelectorAll('[data-back]').forEach((b) => {
@@ -929,28 +901,30 @@ function bind() {
       const idx = session.build.chosen.lastIndexOf(i);
       if (idx >= 0) session.build.chosen.splice(idx, 1);
       render();
+      document.querySelector(`[data-pool="${i}"]`)?.focus();
     });
   });
   on('#check-build', 'click', () => {
-    if (!session.build || !session.build.chosen.length) return;
     const item = session.queue[session.index];
+    if (session.build?.chosen.length !== item.card.parts.length) return;
     const joined = session.build.chosen.map((i) => item.card.parts[i]).join(' ');
     gradeAnswer(checkAnswer(joined, [item.card.a, ...(item.card.accept || [])]), joined);
   });
 
   /* дальше — к следующей карточке */
-  on('#next', 'click', () => {
-    session.index++;
-    session.revealed = false;
-    session.answer = null;
-    render();
-  });
+  on('#next', 'click', advanceSession);
 
   /* сердечки кончились: восстановить за гемы или завершить */
+  on('#hearts-continue', 'click', () => {
+    if (!heartsNow()) return;
+    screen = null;
+    render();
+    document.querySelector('#next, .flip__q')?.focus();
+  });
   on('#hearts-buy', 'click', () => {
     if ((S.gems || 0) < 30) { toast('Не хватает гемов', 'info'); return; }
     S.gems -= 30;
-    S.hearts = 5;
+    S.hearts = HEARTS_MAX;
     S.heartsAt = Date.now();
     save();
     screen = null;
@@ -968,16 +942,8 @@ function bind() {
   on('#quit', 'click', () => { session = null; lessonView = null; render(); });
 
   on('#done', 'click', () => {
-    if (session.isLesson) {
-      const lessonId = session.queue[0].id.split('#')[0];
-      completeLesson(lessonId, session.correct, session.wrong);
-      lessonView = null;
-    } else {
-      /* минуты занятия идут в ежедневное задание */
-      addMinutes(Math.max(1, Math.round((Date.now() - session.startedAt) / 60000)));
-    }
+    lessonView = null;
     session = null;
-    refreshQuests();
     render();
   });
 
@@ -987,20 +953,11 @@ function bind() {
       const item = session.queue[session.index];
       const fresh = !S.cards[item.id];
       if (q >= 3) { session.correct++; if (fresh) session.gems = (session.gems || 0) + 1; snd.ok(); }
-      else { session.wrong++; loseHeart(); snd.bad(); try { navigator.vibrate && navigator.vibrate(60); } catch (e) {} }
+      else { session.wrong++; spendHeart(); snd.bad(); try { if (S.settings.sound) navigator.vibrate?.(60); } catch (e) {} }
       review(item.id, q);
       /* ошибся — вернуть карточку в конец очереди этого занятия */
       if (q < 3) session.queue.push(item);
-      session.index++;
-      session.revealed = false;
-      render();
-      /* отправляем на сервер с задержкой, чтобы не дёргать сеть
-         на каждый ответ */
-      scheduleSync();
-      if (S.hearts <= 0) {
-        screen = 'nohearts';
-        render();
-      }
+      advanceSession();
     });
   });
 
@@ -1030,8 +987,12 @@ function bind() {
     rd.onload = () => {
       try {
         const p = JSON.parse(rd.result);
-        if (typeof p.xp !== 'number') throw new Error('bad');
+        if (!validProgressFile(p)) throw new Error('Формат файла');
         applyProgress(p);
+        if (p.wrongDays) S.wrongDays = p.wrongDays;
+        if (isCount(p.lateSessions)) S.lateSessions = p.lateSessions;
+        if (isCount(p.earlySessions)) S.earlySessions = p.earlySessions;
+        save();
         render();
         toast('Прогресс загружен', 'quest');
       } catch (err) {
@@ -1041,17 +1002,20 @@ function bind() {
     rd.readAsText(file);
   });
 
-  on('#reset', 'click', () => {
-    if (confirm('Сбросить весь прогресс? Это нельзя отменить.')) {
-      localStorage.removeItem(KEY);
-      S = blank();
+  on('#reset', 'click', async () => {
+    if (!isOnline()) { toast('Подключитесь к сети, чтобы сбросить прогресс в аккаунте', 'info'); return; }
+    if (confirm('Сбросить прогресс на устройстве и в аккаунте? Это нельзя отменить.')) {
+      const before = await syncNow();
+      if (!before.ok) { toast(before.error || 'Дождитесь окончания синхронизации', 'info'); return; }
+      resetLocalProgress();
+      const result = await syncNow();
       render();
-      toast('Прогресс сброшен', 'info');
+      toast(result.error || 'Прогресс сброшен', 'info');
     }
   });
 
   /* ── профиль и аккаунт ── */
-  on('#to-auth', 'click', () => { screen = 'auth'; authMode = 'login'; authError = ''; render(); });
+  on('#to-auth', 'click', () => { screen = 'auth'; authMode = 'login'; render(); });
   on('#to-me', 'click', () => { tab = 'me'; render(); });
   on('#to-map', 'click', () => { tab = 'map'; render(); });
   on('#back-today', 'click', () => { screen = null; tab = 'today'; render(); });
@@ -1072,6 +1036,7 @@ function bind() {
       focusState.left = Math.max(0, Math.ceil((focusState.endAt - Date.now()) / 1000));
       focusState.running = false;
     } else {
+      if (!focusState.left) focusState.left = focusState.minutes * 60;
       focusState.endAt = Date.now() + focusState.left * 1000;
       focusState.running = true;
     }
@@ -1085,8 +1050,11 @@ function bind() {
   on('#to-stats', 'click', () => { tab = 'stats'; render(); });
   on('#to-awards', 'click', () => { tab = 'awards'; render(); });
 
-  on('#logout', 'click', async () => {
+  on('#logout', 'click', async (e) => {
+    e.currentTarget.disabled = true;
     await apiLogout();
+    focusState.running = false;
+    authMode = 'login';
     toast('Вы вышли из аккаунта', 'info');
     render();
   });
@@ -1095,7 +1063,9 @@ function bind() {
     if (!confirm('Удалить аккаунт вместе со всем прогрессом на сервере? Это нельзя отменить.')) return;
     try {
       await apiDeleteAccount();
-      toast('Аккаунт удалён. Прогресс остался в телефоне.', 'info');
+      focusState.running = false;
+      authMode = 'login';
+      toast('Аккаунт удалён', 'info');
     } catch (e) {
       toast(e.message, 'info');
     }
@@ -1103,10 +1073,10 @@ function bind() {
   });
 
   on('#sync-now', 'click', async () => {
-    setSyncState('wait');
     const r = await syncNow();
-    setSyncState(r.error ? 'err' : 'ok');
-    toast(r.error ? r.error : 'Прогресс сохранён в аккаунт', r.error ? 'info' : 'quest');
+    toast(r.error || (r.pending ? 'Новые изменения ещё сохраняются' : 'Прогресс сохранён в аккаунт'),
+      r.ok ? 'quest' : 'info');
+    if (tab === 'me' && !screen) render();
   });
 
   on('#redo-onboard', 'click', () => {
@@ -1122,11 +1092,6 @@ function bind() {
   on('#to-qr', 'click', () => { location.href = 'qr.html'; });
 
   /* установка приложения: кнопка работает через событие браузера */
-  on('#install-hide', 'click', () => {
-    try { localStorage.setItem('skillup.installHidden', '1'); } catch (e) { /* ничего */ }
-    render();
-  });
-
   on('#install-app', 'click', async () => {
     if (!window.__install) return;
     window.__install.prompt();
@@ -1154,7 +1119,7 @@ function bind() {
   on('#buy-hearts', 'click', () => {
     if ((S.gems || 0) < 30) { toast('Не хватает гемов', 'info'); return; }
     S.gems -= 30;
-    S.hearts = 5;
+    S.hearts = HEARTS_MAX;
     S.heartsAt = Date.now();
     save();
     render();
@@ -1170,7 +1135,10 @@ function bind() {
   /* Выгрузка прогресса файлом: если человек захочет перенести его
      вручную или просто сохранить копию */
   on('#export', 'click', () => {
-    const blob = new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' });
+    const { progress } = progressPayload();
+    const { wrongDays, earlySessions, lateSessions } = S;
+    const blob = new Blob([JSON.stringify({ ...progress, wrongDays, earlySessions, lateSessions }, null, 2)],
+      { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = `skillup-${today()}.json`;
@@ -1179,15 +1147,6 @@ function bind() {
     toast('Файл сохранён', 'info');
   });
 
-  document.querySelectorAll('.nav__b').forEach((b) => {
-    b.addEventListener('click', () => {
-      tab = b.dataset.tab;
-      session = null;
-      lessonView = null;
-      screen = null;
-      render();
-    });
-  });
 }
 
 /* ─────────────── напоминания ─────────────── */
@@ -1203,16 +1162,21 @@ async function askNotify() {
 }
 
 /** Проверяем раз в минуту: если время подошло и сегодня не занимались — напоминаем. */
-setInterval(() => {
-  if (!S.settings.reminder || Notification?.permission !== 'granted') return;
+setInterval(async () => {
+  if (!loggedIn() || !S.settings.reminder || window.Notification?.permission !== 'granted') return;
   const now = new Date();
   const hhmm = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
   if (hhmm !== S.settings.reminderTime) return;
   if (S.lastActive === today()) return;
-  const key = 'notified.' + today();
-  if (localStorage.getItem(key)) return;
-  localStorage.setItem(key, '1');
-  new Notification('SkillUp', { body: 'Пора позаниматься — карточки ждут!', icon: 'icon-192.png' });
+  const key = 'skillup.notified.' + today();
+  try {
+    if (localStorage.getItem(key)) return;
+    const options = { body: 'Пора позаниматься', icon: 'icon-192.png' };
+    const registration = await navigator.serviceWorker?.getRegistration();
+    if (registration) await registration.showNotification('SkillUp', options);
+    else new Notification('SkillUp', options);
+    localStorage.setItem(key, '1');
+  } catch {}
 }, 60000);
 
 /* ─────────────── режим фокусировки ─────────────── */
@@ -1232,8 +1196,19 @@ setInterval(() => {
     if (screen === 'focus') render();
     return;
   }
-  if (screen === 'focus') render();
+  if (screen === 'focus') updateFocusClock();
 }, 500);
+
+function updateFocusClock() {
+  const left = Math.max(0, Math.ceil((focusState.endAt - Date.now()) / 1000));
+  const clock = document.querySelector('.focus__time b');
+  const line = document.querySelector('.focus__ring circle:last-child');
+  if (clock) clock.textContent = focusTime(left);
+  if (line) line.setAttribute('stroke-dashoffset',
+    Number(line.getAttribute('stroke-dasharray')) * left / (focusState.minutes * 60));
+}
+
+const focusTime = (left) => String(Math.floor(left / 60)).padStart(2, '0') + ':' + String(left % 60).padStart(2, '0');
 
 function screenFocus() {
   const m = focusState.minutes;
@@ -1242,18 +1217,16 @@ function screenFocus() {
     : focusState.left;
   const total = m * 60;
   const percent = Math.min(100, Math.round(((total - left) / total) * 100));
-  const mm = String(Math.floor(left / 60)).padStart(2, '0');
-  const ss = String(left % 60).padStart(2, '0');
 
   return `<button class="icon back" id="back-today">‹</button>
   <h1 class="h1">Режим фокусировки</h1>
-  <p class="lead">${m} минут без отвлечений. За завершённую сессию — ${m * 4} опыта, минуты занятия и активный день серии.</p>
+  <p class="lead">${m} минут на одну задачу. За завершение — ${m * 4} XP и 5 гемов.</p>
 
   <div class="focus__ring">
-    ${progressRing(percent, 230, 12, '#b794ff')}
+    ${progressRing(percent, 230, 12, 'var(--accent)')}
     <div class="focus__time">
-      <b>${mm}:${ss}</b>
-      <span>${focusState.running ? 'идёт работа…' : 'готовы?'}</span>
+      <b>${focusTime(left)}</b>
+      <span>${focusState.running ? 'Идёт фокус' : left === 0 ? 'Фокус завершён' : left < total ? 'На паузе' : 'Можно начинать'}</span>
     </div>
   </div>
 
@@ -1261,7 +1234,7 @@ function screenFocus() {
     ${[5, 15, 25, 45].map((v) => `<button class="focus__p ${m === v ? 'is-on' : ''}" data-min="${v}">${v} мин</button>`).join('')}
   </div>
 
-  <button class="btn btn--primary" id="focus-go">${focusState.running ? 'Пауза' : (left < total ? 'Продолжить' : 'Начать')}</button>
+  <button class="btn btn--primary" id="focus-go">${focusState.running ? 'Пауза' : left === 0 ? 'Начать заново' : left < total ? 'Продолжить' : 'Начать'}</button>
   <button class="btn btn--quiet" id="focus-reset">Сбросить</button>
   <p class="muted-note" style="margin-top:16px">Совет: уберите телефон в другую комнату и закройте лишние вкладки. Один отрезок — одна задача.</p>`;
 }
@@ -1317,7 +1290,8 @@ function celebrate(level) {
 function persistSession() {
   try {
     if (session) {
-      localStorage.setItem('skillup.session', JSON.stringify({ session, lessonView, tab, screen }));
+      const saved = { ...session, queue: session.queue.map((item) => item.id) };
+      localStorage.setItem('skillup.session', JSON.stringify({ session: saved, lessonView, tab, screen, mapSkill, owner: S.owner }));
     } else {
       localStorage.removeItem('skillup.session');
     }
@@ -1380,7 +1354,7 @@ function leagueRows() {
     <div class="lg__row ${u.me ? 'is-me' : ''}">
       <span class="lg__pos">${i < 3 ? medals[i] : (i + 1)}</span>
       <span class="lg__name">${esc(u.name)}${u.me ? ' <i>(вы)</i>' : ''}</span>
-      <b class="lg__xp">${u.xp}</b>
+      <b class="lg__xp">${esc(u.xp)} XP</b>
     </div>`).join('');
   return `<div class="card card--pad lg">
     <div class="lg__head">Игрок · опыт за неделю</div>
@@ -1394,7 +1368,7 @@ async function loadLeague() {
   } catch (e) {
     leagueData = { error: e.message };
   }
-  render();
+  if (screen === 'league') render();
 }
 
 /* ─────────────── озвучка ─────────────── */
@@ -1412,33 +1386,74 @@ function speak(text, lang) {
   }
 }
 
-/** Озвучивать стоит фразы с латиницей — русский синтез оставим системе. */
-const speakable = (text) => typeof text === 'string' && /[A-Za-z]{3,}/.test(text);
+function canSpeakAnswer(card) {
+  return session.queue[session.index].skill.id === 'english' &&
+    typeof card.a === 'string' && /[a-z]/i.test(card.a) && !/[а-яё]/i.test(card.a);
+}
 
 /* ─────────────── запуск ─────────────── */
 
 /* Сессия, прерванная перезагрузкой, восстанавливается */
 try {
+  if (loggedIn() && !S.owner) {
+    S.owner = accountId(auth.user);
+    save(S.xp > 0);
+  }
   const saved = JSON.parse(localStorage.getItem('skillup.session') || 'null');
-  if (saved && saved.session) {
-    session = saved.session;
-    lessonView = saved.lessonView || null;
-    if (saved.tab) tab = saved.tab;
-    if (saved.screen) screen = saved.screen;
+  if (loggedIn() && saved?.session && (!saved.owner || saved.owner === S.owner)) {
+    const cards = new Map(SKILLS.flatMap((skill) => skill.lessons.flatMap((lesson) =>
+      lesson.cards.map((card, index) => {
+        const id = `${lesson.id}#${index}`;
+        return [id, { id, card, lesson, skill }];
+      }))));
+    const queue = saved.session.queue.map((item) => cards.get(typeof item === 'string' ? item : item.id));
+    if (queue.length && queue.every(Boolean) && saved.session.index >= 0 && saved.session.index <= queue.length) {
+      session = { ...saved.session, queue };
+      if (typeof saved.session.queue[0] !== 'string') {
+        session.optMap = null;
+        session.build = null;
+        if (session.answer && typeof session.answer.picked === 'number') session.answer.picked = null;
+      }
+      lessonView = saved.lessonView || null;
+      tab = saved.tab || tab;
+      mapSkill = saved.mapSkill || null;
+      screen = saved.screen || null;
+    }
   }
   localStorage.removeItem('skillup.session');
 } catch (e) {
   /* повреждённая сессия — начинаем заново */
 }
 
-/* Меню и содержимое связываются внутри bind() при каждой отрисовке,
-   поэтому здесь только первый запуск. */
+document.querySelector('.nav').addEventListener('click', (event) => {
+  const button = event.target.closest('[data-tab]');
+  if (!button) return;
+  tab = button.dataset.tab;
+  screen = null;
+  render();
+  const heading = app.querySelector('.h1');
+  heading?.setAttribute('tabindex', '-1');
+  heading?.focus({ preventScroll: true });
+});
+window.addEventListener('resize', drawMapLines);
+setInterval(() => {
+  if (screen === 'nohearts' && heartsNow() && !document.querySelector('#hearts-continue')) render();
+}, 1000);
+
 render();
+if (loggedIn()) {
+  if (isOnline()) syncNow().then((result) => {
+    if (result.ok && !session && !lessonView && !screen && tab === 'today') render();
+  });
+  else setSyncState('offline');
+}
 
 /* Сообщаем браузеру, что приложение готово к установке */
 window.addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault();
   window.__install = e;
-  const bar = document.getElementById('install');
-  if (bar) bar.hidden = false;
+  const install = document.getElementById('install-app');
+  if (install) install.style.display = 'block';
+  const hint = document.getElementById('install-hint');
+  if (hint) hint.style.display = 'none';
 });

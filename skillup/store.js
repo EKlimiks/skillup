@@ -25,7 +25,11 @@ function dayKey(d = new Date()) {
 const today = () => dayKey();
 
 /** Дата n дней назад в том же местном формате. */
-const daysAgo = (n) => dayKey(new Date(Date.now() - n * DAY));
+function daysAgo(n) {
+  const date = new Date();
+  date.setDate(date.getDate() - n);
+  return dayKey(date);
+}
 
 /* ─────────────── состояние ─────────────── */
 
@@ -80,9 +84,9 @@ function blank() {
 
 let S = load();
 
-function load() {
+function load(key = KEY) {
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = localStorage.getItem(key);
     if (!raw) return blank();
     const parsed = JSON.parse(raw);
     /* ЗАЩИТА: словари должны быть объектами, а не массивами. Если сервер
@@ -102,7 +106,11 @@ function load() {
   }
 }
 
-function save() {
+function save(sync = true) {
+  if (sync && loggedIn()) {
+    S.syncAt = Math.max(Date.now(), (S.syncAt || 0) + 1);
+    scheduleSync();
+  }
   try {
     localStorage.setItem(KEY, JSON.stringify(S));
   } catch (e) {
@@ -120,14 +128,8 @@ function save() {
  * чтобы не заставлять проходить его заново.
  */
 function resetLocalProgress() {
-  const onboarded = S.settings && S.settings.onboarded;
-  const picked = S.settings && S.settings.picked;
-  try { localStorage.removeItem(KEY); } catch (e) { /* нечего чистить */ }
-  S = blank();
-  if (onboarded) {
-    S.settings.onboarded = true;
-    S.settings.picked = picked || [];
-  }
+  const { settings, syncRevision, owner } = S;
+  S = { ...blank(), settings, owner: loggedIn() ? owner : null, syncRevision };
   save();
 }
 
@@ -173,12 +175,13 @@ function addGems(n) {
 
 /** Завершённая фокус-сессия: опыт, минуты, гемы, статистика. */
 function completeFocus(minutes) {
+  S.lastActive = today();
   S.stats.focusCount = (S.stats.focusCount || 0) + 1;
   S.stats.focusMinutes = (S.stats.focusMinutes || 0) + minutes;
   addXp(minutes * 4);
   addGems(5);
   addMinutes(minutes);
-  /* фокус держит серию: день считается активным */
+  questProgress('q-focus', 1);
   checkAchievements();
   save();
 }
@@ -197,8 +200,8 @@ function completeFocus(minutes) {
  */
 function review(cardId, q) {
   /* карточка новая — до этого её ещё не проходили */
-  const isNew = !S.cards[cardId];
   const c = S.cards[cardId] || { ef: 2.5, interval: 0, due: 0, reps: 0, lapses: 0 };
+  const isNew = !c.reps && !c.lapses;
 
   if (q < 3) {
     /* ошибся — карточка возвращается в самое начало */
@@ -220,6 +223,8 @@ function review(cardId, q) {
   /* отметка активности за день */
   const d = today();
   S.days[d] = (S.days[d] || 0) + 1;
+  if (S.days[d] === 1) S.combo = 0;
+  S.lastActive = d;
   S.stats.totalAnswers++;
   if (q >= 3) {
     S.stats.correct++;
@@ -239,6 +244,7 @@ function review(cardId, q) {
   if (hour >= 23) S.lateSessions = (S.lateSessions || 0) + 1;
   if (hour < 7) S.earlySessions = (S.earlySessions || 0) + 1;
   checkAchievements();
+  refreshQuests();
   save();
   return c;
 }
@@ -253,7 +259,8 @@ function isMastered(cardId) {
 function pickedSkills() {
   const picked = S.settings.picked;
   if (!Array.isArray(picked) || picked.length === 0) return SKILLS;
-  return SKILLS.filter((s) => picked.includes(s.id));
+  const matching = SKILLS.filter((s) => picked.includes(s.id));
+  return matching.length ? matching : SKILLS;
 }
 
 /** Карточки, которые пора повторить. */
@@ -298,7 +305,11 @@ function newCards(limit) {
 /** Три задания на день. Выбор детерминированный: от даты зависит набор. */
 function questsToday() {
   const d = today();
-  if (S.quests[d] && S.quests[d].list) return S.quests[d];
+  const old = S.quests[d]?.list;
+  if (Array.isArray(old)) {
+    const valid = old.filter((q) => q?.need > 0 && QUESTS.some((def) => def.id === q.id));
+    if (valid.length) return (S.quests[d] = { list: valid });
+  }
 
   let seed = 0;
   for (const ch of d) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;
@@ -316,14 +327,14 @@ function questsToday() {
     return { id, done: false, progress: 0, need };
   });
   S.quests[d] = { list: entries };
-  save();
+  save(false);
   return S.quests[d];
 }
 
 function questProgress(id, value) {
   const d = today();
   const q = (S.quests[d]?.list || []).find((x) => x.id === id);
-  if (!q || q.done) return;
+  if (!q || q.done || q.progress === value) return;
   q.progress = value;
   if (q.progress >= q.need) {
     q.done = true;
@@ -349,8 +360,9 @@ function questProgress(id, value) {
 /** Пересчёт заданий после ответа или урока. */
 function refreshQuests() {
   const d = today();
+  questsToday();
   questProgress('q-cards', S.days[d] || 0);
-  questProgress('q-perfect', S.combo);
+  questProgress('q-perfect', S.days[d] ? S.combo : 0);
   /* «Пройти новый урок» — считаем уроки именно за сегодня */
   questProgress('q-lesson', Object.values(S.lessons).filter((v) => v === d).length);
   questProgress('q-minutes', Math.round(S.minutes[d] || 0));
@@ -361,6 +373,7 @@ function refreshQuests() {
 /* ─────────────── достижения ─────────────── */
 
 function checkAchievements() {
+  S.stats.mastered = Object.keys(S.cards).filter(isMastered).length;
   const snapshot = {
     stats: S.stats,
     bestStreak: S.bestStreak,
@@ -386,25 +399,22 @@ function checkAchievements() {
       toast(`Достижение: ${a.name}`, 'ach');
     }
   }
-  /* освоенные карточки считаем здесь же */
-  let mastered = 0;
-  for (const id of Object.keys(S.cards)) if (isMastered(id)) mastered++;
-  S.stats.mastered = mastered;
 }
 
 /* ─────────────── уроки ─────────────── */
 
-function completeLesson(lessonId, correct, wrong) {
+function completeLesson(lessonId, wrong, minutes) {
   const d = today();
   const first = !S.lessons[lessonId];
-  S.lessons[lessonId] = d;
-  S.stats.lessonsDone++;
+  if (first) {
+    S.lessons[lessonId] = d;
+    S.stats.lessonsDone++;
+  }
   if (wrong === 0) S.stats.perfectLessons++;
 
   /* ежедневные счётчики — по ним считаются задания дня */
   if (wrong === 0) S.perfectDays[d] = (S.perfectDays[d] || 0) + 1;
-  const lesson = SKILLS.flatMap((s) => s.lessons).find((l) => l.id === lessonId);
-  if (lesson) S.minutes[d] = (S.minutes[d] || 0) + (lesson.minutes || 3);
+  S.minutes[d] = (S.minutes[d] || 0) + minutes;
 
   const skill = SKILLS.find((s) => s.lessons.some((l) => l.id === lessonId));
   if (skill) {
@@ -436,7 +446,11 @@ const HEARTS_MAX = 5;
 
 function heartsNow() {
   if (S.hearts >= HEARTS_MAX) return HEARTS_MAX;
-  const gained = Math.floor((Date.now() - (S.heartsAt || Date.now())) / HEART_REFILL_MS);
+  if (!S.heartsAt) {
+    S.heartsAt = Date.now();
+    save();
+  }
+  const gained = Math.floor((Date.now() - S.heartsAt) / HEART_REFILL_MS);
   if (gained > 0) {
     S.hearts = Math.min(HEARTS_MAX, S.hearts + gained);
     S.heartsAt = S.hearts >= HEARTS_MAX ? Date.now() : S.heartsAt + gained * HEART_REFILL_MS;
@@ -446,12 +460,10 @@ function heartsNow() {
 }
 
 /** Ошибка отнимает сердечко. Возвращает, сколько осталось. */
-function loseHeart() {
+function spendHeart() {
   const h = heartsNow();
   S.hearts = Math.max(0, h - 1);
-  if (S.hearts < HEARTS_MAX && (S.heartsAt || 0) < Date.now() - 1) {
-    S.heartsAt = Date.now();
-  }
+  if (h === HEARTS_MAX) S.heartsAt = Date.now();
   save();
   return S.hearts;
 }
@@ -495,20 +507,20 @@ function heatmap(weeks) {
 
   const start = new Date(monday);
   start.setDate(start.getDate() - (weeks - 1) * 7);
-  const end = new Date(monday);
-  end.setDate(end.getDate() + 7);
+  const end = today();
 
   const out = [];
   for (let i = 0; i < weeks * 7; i++) {
     const d = new Date(start);
     d.setDate(d.getDate() + i);
     const key = dayKey(d);
-    out.push({ date: key, count: S.days[key] || 0, future: d >= end });
+    out.push({ date: key, count: S.days[key] || 0, future: key > end });
   }
   return out;
 }
 
-/** Сколько дней подряд занимался пользователь (для графика). */
-function activeDays(limit) {
-  return Object.keys(S.days).filter((d) => S.days[d] > 0).length;
+/** Дни с ответами, пройденным уроком или завершённой фокус-сессией. */
+function activeDays() {
+  const days = new Set([...Object.keys(S.days), ...Object.keys(S.minutes)]);
+  return [...days].filter((d) => S.days[d] > 0 || S.minutes[d] > 0).length;
 }

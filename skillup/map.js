@@ -53,15 +53,13 @@ function screenMap() {
 
   return `<button class="icon back" id="back-today">‹</button>
   <h1 class="h1">Карта развития</h1>
-  <p class="lead">Уроки открываются по очереди. Пройдите текущий, чтобы открыть следующий.</p>
+  <p class="lead">Пройдите текущий урок, чтобы открыть следующий.</p>
 
   <div class="sksel">
     ${SKILLS.map((s) => {
-      const sp = skillProgress(s);
       return `<button class="sksel__b ${s.id === skill.id ? 'is-on' : ''}" data-map="${s.id}"
-        style="--c:${s.color}">
-        <span>${s.icon}</span>
-        <i style="height:${Math.max(6, sp.percent)}%"></i>
+        aria-pressed="${s.id === skill.id}">
+        <span aria-hidden="true">${s.icon}</span>${esc(s.name)}
       </button>`;
     }).join('')}
   </div>
@@ -95,7 +93,7 @@ function screenMap() {
       <span>${hard.length}</span>
     </div>
     <p class="hard__text">Эти карточки даются тяжелее остальных — в них больше всего ошибок.
-    Прогоните их отдельно, чтобы закрепить.</p>
+    Повторите их отдельно, чтобы закрепить материал.</p>
     <button class="btn btn--ghost" id="hard-go">Повторить сложные</button>
   </div>` : ''}
 
@@ -154,13 +152,6 @@ function drawMapLines() {
 function bindMap() {
   document.querySelectorAll('[data-map]').forEach((b) => {
     b.addEventListener('click', () => { mapSkill = b.dataset.map; render(); });
-  });
-
-  document.querySelectorAll('.mnode:not(.is-locked)').forEach((b) => {
-    b.addEventListener('click', () => {
-      lessonView = { id: b.dataset.lesson, reading: false };
-      render();
-    });
   });
 
   const hard = document.querySelector('#hard-go');

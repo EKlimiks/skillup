@@ -1,257 +1,245 @@
-/* ═══════════════════════════════════════════════════════════════
-   SkillUp — связь с сервером.
+/* Привязка локального прогресса и синхронизация с аккаунтом SkillUp. */
 
-   Приложение работает и без аккаунта: прогресс лежит в телефоне.
-   Аккаунт нужен, чтобы переносить его между устройствами, поэтому
-   авторизация здесь необязательная, а не навязанная.
-
-   Сервер — свой, на том же VPS (Laravel + MariaDB), поэтому вход
-   настоящий: пароль проверяется на сервере, в ответ приходит токен
-   Sanctum, который хранится в телефоне.
-   ═══════════════════════════════════════════════════════════════ */
-
-const API = (location.origin || '') + '/api';
+const API = new URL('/api/', location.href);
 const AUTH_KEY = 'skillup.auth';
+const PROGRESS_MAPS = ['cards', 'lessons', 'days', 'quests', 'achievements',
+  'xpDays', 'minutes', 'perfectDays', 'touchDays', 'chestDays'];
+const PROGRESS_NUMBERS = ['xp', 'streak', 'bestStreak', 'freezes', 'gems',
+  'hearts', 'heartsAt', 'combo', 'bestCombo'];
+const isCount = (value) => Number.isSafeInteger(value) && value >= 0;
+const isRecord = (value) => value && typeof value === 'object' && !Array.isArray(value);
+const isDay = (value) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
 
 let auth = (() => {
   try {
     return JSON.parse(localStorage.getItem(AUTH_KEY) || 'null');
-  } catch (e) {
+  } catch {
     return null;
   }
 })();
 
-const isOnline = () => !!navigator.onLine;
-const loggedIn = () => !!(auth && auth.token);
+const isOnline = () => navigator.onLine;
+const loggedIn = () => !!auth?.token;
+const accountId = (user) => String(user?.id ?? user?.email ?? '');
 
 function setAuth(data) {
   auth = data;
   try {
     if (data) localStorage.setItem(AUTH_KEY, JSON.stringify(data));
     else localStorage.removeItem(AUTH_KEY);
-  } catch (e) {
-    /* приватный режим Safari — просто работаем без сохранения входа */
+  } catch {
+    /* Вход продолжает работать до закрытия страницы. */
   }
 }
 
-/** Общий запрос: сам подставляет токен и разбирает ошибки сервера. */
 async function req(path, { method = 'GET', body } = {}) {
+  const token = auth?.token;
   const headers = { Accept: 'application/json' };
   if (body) headers['Content-Type'] = 'application/json';
-  if (loggedIn()) headers.Authorization = 'Bearer ' + auth.token;
+  if (token) headers.Authorization = 'Bearer ' + token;
 
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15000);
   let res;
+  let data;
   try {
-    res = await fetch(API + path, {
-      method,
-      headers,
+    res = await fetch(new URL(path.slice(1), API), {
+      method, headers, cache: 'no-store', signal: controller.signal,
       body: body ? JSON.stringify(body) : undefined,
     });
-  } catch (e) {
-    throw new Error('Нет связи с сервером');
-  }
-
-  /* 401 значит, что токен протух — выходим из аккаунта, но прогресс
-     в телефоне не трогаем */
-  if (res.status === 401) {
-    setAuth(null);
-    throw new Error('Сессия истекла, войдите заново');
-  }
-
-  let data = null;
-  try {
-    data = await res.json();
-  } catch (e) {
-    data = null;
+    data = await res.json().catch(() => null);
+  } catch {
+    throw new Error('Нет связи с сервером SkillUp');
+  } finally {
+    clearTimeout(timeout);
   }
 
   if (!res.ok) {
-    /* Laravel присылает ошибки валидации в errors, общее сообщение — в message */
-    const err = data && data.errors ? Object.values(data.errors)[0] : null;
-    const msg = (Array.isArray(err) ? err[0] : err)
-      || (data && data.message)
-      || 'Ошибка ' + res.status;
-    const e = new Error(msg);
-    /* статус нужен вызывающему коду: 409 — это конфликт версий,
-       а не поломка, и обрабатывается иначе */
-    e.status = res.status;
-    throw e;
+    let message = Object.values(data?.errors || {}).flat()[0] || data?.message || 'Ошибка ' + res.status;
+    if (res.status === 401 && token && auth?.token === token) {
+      setAuth(null);
+      message = 'Сессия истекла. Войдите снова.';
+    }
+    const error = new Error(message);
+    error.status = res.status;
+    throw error;
   }
+  if (res.status !== 204 && !data) throw new Error('Сервер SkillUp вернул неожиданный ответ');
   return data;
 }
 
-/* ─────────────── вход и регистрация ─────────────── */
+function signIn(data) {
+  const owner = accountId(data?.user);
+  if (!data?.token || !owner) throw new Error('Сервер не подтвердил вход');
+  if (S.owner !== owner) {
+    const settings = S.settings;
+    if (S.owner) {
+      try { localStorage.setItem('skillup.account.' + S.owner, JSON.stringify(S)); } catch {}
+    }
+    S = load('skillup.account.' + owner);
+    S.settings = { ...settings, ...S.settings, onboarded: true,
+      picked: S.settings.picked || settings.picked,
+      goal: S.owner ? S.settings.goal : settings.goal };
+    S.owner = owner;
+    session = null;
+    lessonView = null;
+    focusState.running = false;
+    persistSession();
+  }
+  setAuth({ token: data.token, user: data.user });
+  save(false);
+}
 
 async function apiRegister(name, email, password, password_confirmation) {
-  const d = await req('/auth/register', {
+  const data = await req('/auth/register', {
     method: 'POST',
     body: { name, email, password, password_confirmation, device_name: 'SkillUp Web' },
   });
-  setAuth({ token: d.token, user: d.user });
-  /* Новый аккаунт начинается с чистого листа. Без сброса локальный
-     прогресс с этого устройства уезжал в только что созданный аккаунт:
-     новый пользователь видел чужие уроки, опыт и серию дней. */
-  resetLocalProgress();
-  const r = await syncNow({ pushLocal: true });
-  setSyncState(r.error ? 'err' : 'ok');
-  return d;
+  signIn(data);
+  save();
+  await syncNow();
 }
 
 async function apiLogin(email, password) {
-  const d = await req('/auth/login', {
+  const data = await req('/auth/login', {
     method: 'POST',
     body: { email, password, device_name: 'SkillUp Web' },
   });
-  setAuth({ token: d.token, user: d.user });
-  const r = await syncNow({ pushLocal: true });
-  setSyncState(r.error ? 'err' : 'ok');
-  return d;
+  signIn(data);
+  await syncNow();
 }
 
 async function apiLogout() {
-  try {
-    await req('/auth/logout', { method: 'POST' });
-  } catch (e) {
-    /* даже если сервер недоступен, выходим локально */
+  clearTimeout(pushTimer);
+  if (S.syncAt && isOnline()) await syncNow();
+  if (isOnline()) {
+    try { await req('/auth/logout', { method: 'POST' }); } catch {}
   }
   setAuth(null);
 }
 
 async function apiDeleteAccount() {
-  /* сервер требует явного подтверждения, чтобы аккаунт нельзя было
-     снести случайным запросом */
   await req('/skillup/account', { method: 'DELETE', body: { confirm: true } });
-  setAuth(null);
-}
-
-/* ─────────────── синхронизация прогресса ─────────────── */
-
-/**
- * Тело запроса к серверу.
- *
- * Сервер ждёт прогресс в обёртке `progress` и отдельно время правки
- * `client_updated_at` — по нему он понимает, чья версия свежее, если
- * занимались с двух устройств.
- */
-function progressPayload() {
-  return {
-    progress: {
-      xp: S.xp,
-      streak: S.streak,
-      bestStreak: S.bestStreak,
-      freezes: S.freezes,
-      lastActive: S.lastActive,
-      gems: S.gems || 0,
-      xpDays: S.xpDays || {},
-      hearts: S.hearts,
-      heartsAt: S.heartsAt || 0,
-      chestDays: S.chestDays || {},
-      cards: S.cards,
-      lessons: S.lessons,
-      days: S.days,
-      quests: S.quests,
-      achievements: S.achievements,
-      stats: S.stats,
-      skillsTouched: S.skillsTouched,
-      minutes: S.minutes,
-      perfectDays: S.perfectDays,
-      touchDays: S.touchDays,
-      settings: S.settings,
-    },
-    client_updated_at: new Date().toISOString(),
-  };
-}
-
-/** Применить пришедший с сервера прогресс к локальному состоянию. */
-function applyProgress(p) {
-  if (!p) return;
-  const fields = ['xp', 'streak', 'bestStreak', 'freezes', 'lastActive',
-    'gems', 'xpDays', 'hearts', 'heartsAt', 'chestDays',
-    'cards', 'lessons', 'days', 'quests', 'achievements', 'stats',
-    'skillsTouched', 'minutes', 'perfectDays', 'touchDays', 'settings'];
-  for (const f of fields) {
-    if (p[f] === undefined || p[f] === null) continue;
-    if (f === 'settings') {
-      /* Сервер знает только свои ключи настроек (цель, напоминание).
-         Если заменять объект целиком, потеряются локальные флаги
-         onboarded/picked — и приложение снова покажет знакомство.
-         Поэтому настройки объединяем, а не перезаписываем. */
-      S.settings = Object.assign({}, S.settings, p[f]);
-    } else {
-      /* словари-карты обязаны быть объектами: сервер отдаёт пустой
-         словарь как [], а в массиве строковые ключи теряются */
-      const MAPS = ['cards', 'lessons', 'days', 'quests', 'achievements',
-        'xpDays', 'minutes', 'perfectDays', 'touchDays', 'chestDays'];
-      S[f] = MAPS.includes(f) && Array.isArray(p[f]) ? {} : p[f];
-    }
-  }
-  save();
-}
-
-/**
- * Синхронизация.
- *
- * @param {{pushLocal?: boolean}} opts при первом входе отправляем
- *        локальный прогресс, чтобы он не потерялся
- */
-async function syncNow({ pushLocal = false } = {}) {
-  if (!loggedIn() || !isOnline()) return { skipped: true };
-
-  try {
-    if (pushLocal) {
-      /* сервер сам объединит наш прогресс с тем, что уже лежит в аккаунте */
-      const d = await req('/skillup/merge', { method: 'POST', body: progressPayload() });
-      applyProgress(d.progress);
-    } else {
-      const d = await req('/skillup/progress');
-      if (d && d.progress) {
-        applyProgress(d.progress);
-      } else {
-        /* в аккаунте ещё пусто — заливаем то, что наработали */
-        const w = await req('/skillup/progress', { method: 'PUT', body: progressPayload() });
-        if (w && w.progress) applyProgress(w.progress);
-      }
-    }
-    return { ok: true };
-  } catch (e) {
-    return { error: e.message };
-  }
-}
-
-/** Отправка на сервер с задержкой: не дёргаем сеть на каждый ответ. */
-let pushTimer = null;
-function scheduleSync() {
-  if (!loggedIn()) return;
   clearTimeout(pushTimer);
-  pushTimer = setTimeout(async () => {
-    setSyncState('wait');
-    /* 409 значит, что на другом устройстве прогресс ушёл дальше —
-       тогда не затираем его, а забираем серверную версию */
-    try {
-      const w = await req('/skillup/progress', { method: 'PUT', body: progressPayload() });
-      if (w && w.progress) applyProgress(w.progress);
-      setSyncState('ok');
-      /* ВАЖНО: render() здесь НЕ вызываем. Раньше он перерисовывал весь
-         экран через 2,5 секунды после каждого ответа — пользователь в
-         этот момент уже читал следующую карточку, и экран дёргался. */
-    } catch (e) {
-      if (e.status === 409 || /конфликт|устарел/i.test(e.message)) {
-        await syncNow();
-        setSyncState('ok');
-      } else {
-        setSyncState('err');
-      }
-    }
-  }, 2500);
+  try { localStorage.removeItem('skillup.account.' + S.owner); } catch {}
+  setAuth(null);
+  resetLocalProgress();
 }
 
-function setSyncState(state) {
+function progressPayload() {
+  const keys = [...PROGRESS_NUMBERS, ...PROGRESS_MAPS, 'version', 'lastActive', 'stats', 'skillsTouched', 'settings'];
+  const progress = Object.fromEntries(keys.map((key) => [key, S[key]]));
+  return { progress, client_updated_at: new Date(S.syncAt || Date.now()).toISOString() };
+}
+
+function validProgressFile(data) {
+  if (!isRecord(data) || !isCount(data.xp) || !isRecord(data.cards) || !isRecord(data.stats)) return false;
+  const validMap = (key, check) => data[key] === undefined ||
+    (isRecord(data[key]) && Object.values(data[key]).every(check));
+  return PROGRESS_NUMBERS.every((key) => data[key] === undefined || isCount(data[key])) &&
+    Object.values(data.stats).every(isCount) &&
+    ['days', 'xpDays', 'minutes', 'perfectDays', 'achievements', 'wrongDays'].every((key) => validMap(key, isCount)) &&
+    validMap('cards', (card) => isRecord(card) && Number.isFinite(card.ef) && card.ef >= 1.3 &&
+      ['interval', 'due', 'reps', 'lapses'].every((key) => isCount(card[key]))) &&
+    validMap('lessons', isDay) &&
+    validMap('touchDays', (ids) => Array.isArray(ids) && ids.every((id) => typeof id === 'string')) &&
+    validMap('quests', (quest) => Array.isArray(quest?.list) && quest.list.every((item) =>
+      item && typeof item.id === 'string' && isCount(item.progress) && isCount(item.need) && item.need > 0));
+}
+
+/* Словари старых версий API иногда приходят как пустые массивы. */
+function applyProgress(progress) {
+  if (!progress || typeof progress !== 'object') return;
+  for (const key of PROGRESS_MAPS) {
+    const value = progress[key];
+    if (value && typeof value === 'object') S[key] = Array.isArray(value) ? {} : value;
+  }
+  for (const key of PROGRESS_NUMBERS) {
+    const value = progress[key];
+    if (isCount(value)) S[key] = key === 'hearts' ? Math.min(value, HEARTS_MAX) : value;
+  }
+  if (progress.lastActive === null || isDay(progress.lastActive)) S.lastActive = progress.lastActive;
+  if (Array.isArray(progress.skillsTouched)) {
+    S.skillsTouched = progress.skillsTouched.filter((id) => SKILLS.some((skill) => skill.id === id));
+  }
+  for (const key of Object.keys(blank().stats)) {
+    const value = progress.stats?.[key];
+    if (isCount(value)) S.stats[key] = value;
+  }
+  const settings = progress.settings;
+  if (settings) {
+    if (Number.isInteger(settings.goal) && settings.goal >= 5 && settings.goal <= 60) S.settings.goal = settings.goal;
+    if (typeof settings.reminder === 'boolean') S.settings.reminder = settings.reminder;
+    if (typeof settings.sound === 'boolean') S.settings.sound = settings.sound;
+    if (typeof settings.reminderTime === 'string' && /^\d{2}:\d{2}$/.test(settings.reminderTime)) S.settings.reminderTime = settings.reminderTime;
+    if (Array.isArray(settings.picked)) S.settings.picked = settings.picked;
+  }
+  save(false);
+}
+
+let pushTimer = null;
+let inFlight = null;
+let syncStatus = '';
+
+function syncNow() {
+  if (!loggedIn()) return Promise.resolve({ error: 'Войдите в аккаунт' });
+  if (!isOnline()) return Promise.resolve({ error: 'Нет сети. Изменения сохранены на устройстве.' });
+  if (inFlight) return inFlight;
+  clearTimeout(pushTimer);
+  setSyncState('wait');
+  inFlight = syncProgress().finally(() => { inFlight = null; });
+  return inFlight;
+}
+
+async function syncProgress() {
+  const token = auth.token;
+  const localEdit = S.syncAt;
+  try {
+    let remote = await req('/skillup/progress');
+    if (auth?.token !== token) return { error: 'Аккаунт изменился' };
+    if (S.syncAt !== localEdit) return { pending: true };
+    if (localEdit || !remote.progress) {
+      const merge = remote.progress && remote.revision > (S.syncRevision || 0);
+      const path = merge ? '/skillup/merge' : '/skillup/progress';
+      remote = await req(path, { method: merge ? 'POST' : 'PUT', body: progressPayload() });
+    }
+    if (auth?.token !== token) return { error: 'Аккаунт изменился' };
+    S.syncRevision = remote.revision;
+    if (S.syncAt === localEdit) {
+      S.syncAt = 0;
+      applyProgress(remote.progress);
+      save(false);
+      setSyncState('ok');
+      return { ok: true };
+    }
+    save(false);
+    return { pending: true };
+  } catch (error) {
+    setSyncState('err');
+    if (error.status === 401 && !loggedIn()) render();
+    return { error: error.message };
+  } finally {
+    if (auth?.token === token && S.syncAt && S.syncAt !== localEdit) scheduleSync();
+  }
+}
+
+function scheduleSync() {
+  clearTimeout(pushTimer);
+  if (!loggedIn()) return;
+  setSyncState(isOnline() ? 'pending' : 'offline');
+  if (isOnline()) pushTimer = setTimeout(syncNow, 2500);
+}
+
+function setSyncState(state = syncStatus) {
+  syncStatus = state;
   const el = document.querySelector('.synced');
   if (!el) return;
-  el.textContent = { ok: 'Сохранено в аккаунт', err: 'Не удалось сохранить', wait: 'Сохранение…' }[state] || '';
+  el.textContent = {
+    ok: 'Сохранено в аккаунте', err: 'Не удалось синхронизировать',
+    wait: 'Синхронизация…', pending: 'Есть изменения на устройстве', offline: 'Офлайн',
+  }[state] || 'Прогресс на устройстве';
   el.className = 'synced synced--' + state;
 }
 
-/* Состояние связи показываем в профиле */
-window.addEventListener('online', () => setSyncState('wait'));
-window.addEventListener('offline', () => setSyncState('err'));
+window.addEventListener('online', () => { if (loggedIn()) syncNow(); });
+window.addEventListener('offline', () => setSyncState('offline'));

@@ -2,8 +2,8 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
-<meta name="theme-color" content="#0a0912">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0c0518">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="SkillUp">
@@ -16,24 +16,18 @@
 </head>
 <body>
 
-<div id="app"></div>
-
-<nav class="nav">
-  <button class="nav__b" data-tab="today">
-    <span class="nav__i">◎</span><span class="nav__t">Сегодня</span>
-  </button>
-  <button class="nav__b" data-tab="skills">
-    <span class="nav__i">▦</span><span class="nav__t">Навыки</span>
-  </button>
-  <button class="nav__b" data-tab="stats">
-    <span class="nav__i">◔</span><span class="nav__t">Статистика</span>
-  </button>
-  <button class="nav__b" data-tab="awards">
-    <span class="nav__i">★</span><span class="nav__t">Награды</span>
-  </button>
+<nav class="nav" aria-label="Разделы SkillUp" hidden>
+  <div class="nav__brand"><span class="brand-mark" aria-hidden="true">↗</span>SkillUp</div>
+  <div class="nav__links">
+    <button class="nav__b" data-tab="today"><span class="nav__i" aria-hidden="true">⌂</span>Сегодня</button>
+    <button class="nav__b" data-tab="skills"><span class="nav__i" aria-hidden="true">▤</span>Навыки</button>
+    <button class="nav__b" data-tab="stats"><span class="nav__i" aria-hidden="true">◔</span>Статистика</button>
+    <button class="nav__b" data-tab="awards"><span class="nav__i" aria-hidden="true">☆</span>Награды</button>
+  </div>
 </nav>
 
-<div id="toasts"></div>
+<main id="app"></main>
+<div id="toasts" role="status" aria-live="polite"></div>
 
 <script src="content.js"></script>
 <script src="cloud.js"></script>

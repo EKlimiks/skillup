@@ -9,7 +9,7 @@
    Номер версии поднимаем при каждом изменении списка файлов —
    так браузеры переустанавливают кеш. */
 
-const CACHE = 'skillup-v3';
+const CACHE = 'skillup-v5';
 const FILES = [
   './',
   './index.html',
@@ -24,7 +24,11 @@ const FILES = [
   './icon-180.png',
   './icon-192.png',
   './icon-512.png',
+  './icon-maskable.png',
+  './qr.html',
+  './qr.png',
 ];
+const PATHS = new Set(FILES.map((file) => new URL(file, self.registration.scope).pathname));
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
@@ -33,21 +37,27 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('skillup-') && k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
 
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
-  e.respondWith(
-    fetch(e.request)
-      .then((res) => {
-        const copy = res.clone();
-        caches.open(CACHE).then((c) => c.put(e.request, copy)).catch(() => {});
-        return res;
-      })
-      .catch(() => caches.match(e.request)
-        .then((hit) => hit || caches.match('./index.html')))
-  );
+  const url = new URL(e.request.url);
+  if (url.origin !== self.location.origin || !PATHS.has(url.pathname)) return;
+  url.search = '';
+  e.respondWith((async () => {
+    const cache = await caches.open(CACHE);
+    try {
+      const response = await fetch(e.request, { cache: 'no-cache' });
+      if (response.ok && !response.redirected) {
+        await cache.put(url.href, response.clone()).catch(() => {});
+      }
+      if (response.ok || response.status < 500) return response;
+      return await cache.match(url.href) || response;
+    } catch {
+      return await cache.match(url.href) || Response.error();
+    }
+  })());
 });
