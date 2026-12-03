@@ -24,6 +24,16 @@ class User extends Authenticatable
     /** Роль обычного пользователя (колонка осталась от общей схемы). */
     public const ROLE_CLIENT = 'client';
 
+    public function isAdmin(): bool
+    {
+        return $this->role === 'admin';
+    }
+
+    public function isStaff(): bool
+    {
+        return in_array($this->role, ['admin', 'manager'], true);
+    }
+
     /**
      * @var list<string>
      */

@@ -21,19 +21,29 @@ function nextLesson(skill) {
   return skill.lessons.find((l) => !S.lessons[l.id]) || null;
 }
 
-/** Карточки, которые даются тяжело: много ошибок или низкий коэффициент. */
-function hardCards() {
-  const out = [];
+/** После ошибки два верных ответа выводят упражнение из личной подборки. */
+function reviewMistakes(skillId = null) {
+  const items = [];
   for (const skill of SKILLS) {
+    if (skillId && skill.id !== skillId) continue;
     for (const lesson of skill.lessons) {
-      lesson.cards.forEach((card, i) => {
-        const id = `${lesson.id}#${i}`;
-        const st = S.cards[id];
-        if (st && (st.lapses >= 2 || st.ef < 2.1)) out.push({ id, card, lesson, skill, st });
+      lesson.cards.forEach((card, index) => {
+        const id = `${lesson.id}#${index}`;
+        const state = S.cards[id];
+        if (state?.lapses > 0 && state.reps < 2) items.push({ id, card, lesson, skill, state });
       });
     }
   }
-  return out.sort((a, b) => (b.st.lapses - a.st.lapses) || (a.st.ef - b.st.ef));
+  return items.sort((a, b) => a.state.reps - b.state.reps || b.state.lapses - a.state.lapses || a.state.due - b.state.due);
+}
+
+function mistakePanel(items) {
+  const count = Math.min(3, items.length);
+  return `<section class="card card--pad hard" aria-labelledby="mistake-title">
+    <div class="hard__head"><h2 id="mistake-title">Мои повторы</h2><span>${items.length}</span></div>
+    <p class="hard__text">Здесь задания, в которых вы ошибались. После двух верных ответов подряд задание уйдёт из подборки.</p>
+    <button class="btn btn--ghost" id="hard-go">Повторить ${count} ${plural(count, 'задание', 'задания', 'заданий')}</button>
+  </section>`;
 }
 
 function screenMap() {
@@ -41,7 +51,7 @@ function screenMap() {
   mapSkill = skill.id;
   const p = skillProgress(skill);
   const target = nextLesson(skill);
-  const hard = hardCards();
+  const hard = reviewMistakes(skill.id);
 
   const nodes = skill.lessons.map((l, i) => {
     const done = !!S.lessons[l.id];
@@ -51,7 +61,7 @@ function screenMap() {
     return { lesson: l, done, isTarget, locked, started: st && !done, i };
   });
 
-  return `<button class="icon back" id="back-today">‹</button>
+  return `<button class="icon back" id="back-today" aria-label="На главную">‹</button>
   <h1 class="h1">Карта развития</h1>
   <p class="lead">Пройдите текущий урок, чтобы открыть следующий.</p>
 
@@ -87,15 +97,7 @@ function screenMap() {
       </button>`).join('')}
   </div>
 
-  ${hard.length ? `<div class="card card--pad hard">
-    <div class="hard__head">
-      <b>Сложные вопросы</b>
-      <span>${hard.length}</span>
-    </div>
-    <p class="hard__text">Эти карточки даются тяжелее остальных — в них больше всего ошибок.
-    Повторите их отдельно, чтобы закрепить материал.</p>
-    <button class="btn btn--ghost" id="hard-go">Повторить сложные</button>
-  </div>` : ''}
+  ${hard.length ? mistakePanel(hard) : ''}
 
   <h2 class="sect">Все навыки</h2>
   <div class="tree">
@@ -153,14 +155,4 @@ function bindMap() {
   document.querySelectorAll('[data-map]').forEach((b) => {
     b.addEventListener('click', () => { mapSkill = b.dataset.map; render(); });
   });
-
-  const hard = document.querySelector('#hard-go');
-  if (hard) {
-    hard.addEventListener('click', () => {
-      const list = hardCards();
-      if (!list.length) return;
-      session = { queue: list.slice(), index: 0, revealed: false, correct: 0, wrong: 0, startedAt: Date.now() };
-      render();
-    });
-  }
 }

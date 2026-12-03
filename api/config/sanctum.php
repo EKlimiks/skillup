@@ -1,7 +1,5 @@
 <?php
 
-use Laravel\Sanctum\Sanctum;
-
 return [
 
     /*
@@ -9,19 +7,15 @@ return [
     | Stateful Domains
     |--------------------------------------------------------------------------
     |
-    | Домены, с которых разрешены запросы с cookie-аутентификацией (SPA-режим).
-    | React-приложение на Vite и сам Laravel.
+    | SkillUp использует Bearer-токены. Cookie-аутентификация с CSRF
+    | включается отдельно для приложений, которым она нужна.
     |
     */
 
-    'stateful' => explode(',', (string) env(
-        'SANCTUM_STATEFUL_DOMAINS',
-        sprintf(
-            '%s%s',
-            'localhost,localhost:3000,127.0.0.1,127.0.0.1:8000,::1',
-            Sanctum::currentApplicationUrlWithPort(),
-        )
-    )),
+    'stateful' => array_values(array_filter(array_map('trim', explode(
+        ',',
+        (string) env('SANCTUM_STATEFUL_DOMAINS', ''),
+    )))),
 
     /*
     |--------------------------------------------------------------------------

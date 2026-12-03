@@ -31,6 +31,7 @@ class SaveSkillupProgressRequest extends FormRequest
         return [
             'progress' => ['required', 'array'],
             'client_updated_at' => ['nullable', 'date'],
+            'base_revision' => ['sometimes', 'required', 'integer', 'min:0'],
         ];
     }
 
@@ -43,6 +44,7 @@ class SaveSkillupProgressRequest extends FormRequest
             'progress.required' => 'Не передан прогресс.',
             'progress.array' => 'Прогресс должен быть объектом.',
             'client_updated_at.date' => 'Некорректная дата изменения прогресса.',
+            'base_revision.*' => 'Версия прогресса должна быть целым неотрицательным числом.',
         ];
     }
 

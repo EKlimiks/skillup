@@ -1,0 +1,581 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { readFile, mkdtemp, writeFile, mkdir } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { join, extname } from 'node:path';
+import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
+import { once } from 'node:events';
+
+const out = process.argv[2] || await mkdtemp(join(tmpdir(), 'skillup-results-'));
+await mkdir(out, { recursive: true });
+const root = fileURLToPath(new URL('../skillup/', import.meta.url));
+const accounts = new Map();
+const tokens = new Map();
+let league = 'ok';
+let lag = 0;
+let staleOnce = false;
+let mergeCount = 0;
+let rejectReset = false;
+const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+const json = (res, data, code = 200) => {
+  res.writeHead(code, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify(data));
+};
+const server = createServer(async (req, res) => {
+  const path = new URL(req.url, 'http://localhost').pathname;
+  if (!path.startsWith('/api/')) {
+    const file = path === '/skillup/' ? 'index.html' : path.slice('/skillup/'.length);
+    const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
+      '.css': 'text/css; charset=utf-8', '.json': 'application/manifest+json', '.png': 'image/png' };
+    try {
+      if (!path.startsWith('/skillup/') || !types[extname(file)] || file.includes('/')) throw Error('path');
+      const data = await readFile(join(root, file));
+      res.writeHead(200, { 'Content-Type': types[extname(file)] });
+      res.end(data);
+    } catch { res.writeHead(404).end(); }
+    return;
+  }
+  let raw = '';
+  for await (const chunk of req) raw += chunk;
+  const data = raw && JSON.parse(raw);
+  if (path === '/api/auth/register' || path === '/api/auth/login') {
+    if (path.endsWith('register') && !accounts.has(data.email)) {
+      accounts.set(data.email, { user: { id: accounts.size + 1, email: data.email, name: data.name },
+        password: data.password, progress: null, revision: 0 });
+    }
+    const account = accounts.get(data.email);
+    if (!account || account.password !== data.password) return json(res, { message: 'Неверная почта или пароль' }, 422);
+    const token = 'token-' + account.user.id;
+    tokens.set(token, account);
+    return json(res, { token, user: account.user });
+  }
+  const account = tokens.get(req.headers.authorization?.split(' ')[1]);
+  if (!account) return json(res, { message: 'Войдите в аккаунт' }, 401);
+  if (path === '/api/auth/logout') return json(res, { ok: true });
+  if (path === '/api/skillup/league') {
+    if (league === 'delay') await sleep(250);
+    if (league === 'error') return json(res, { message: 'Лига временно недоступна' }, 503);
+    return json(res, { board: league === 'empty' ? [] : [{ name: account.user.name, xp: 55, me: true }] });
+  }
+  if (path === '/api/skillup/account' && req.method === 'DELETE') {
+    accounts.delete(account.user.email);
+    return json(res, { ok: true });
+  }
+  if (['/api/skillup/progress', '/api/skillup/merge'].includes(path)) {
+    if (data) {
+      if (lag) await sleep(lag);
+      if (staleOnce) { staleOnce = false; account.revision++; }
+      if (data.base_revision !== account.revision) return json(res, {message: 'Сохранён новый прогресс'}, 409);
+      if (rejectReset && data.progress.xp === 0) return json(res, {message: 'Сброс временно недоступен'}, 503);
+      if (path.endsWith('merge')) mergeCount++;
+      const previous = account.progress;
+      const p = data.progress;
+      if (path.endsWith('merge') && previous) {
+        p.xp = Math.max(p.xp, previous.xp);
+        p.cards = { ...previous.cards, ...p.cards };
+      }
+      account.progress = p;
+      account.revision++;
+    }
+    return json(res, { progress: account.progress, revision: account.revision });
+  }
+  return json(res, {}, 404);
+});
+server.listen(0, '127.0.0.1');
+await once(server, 'listening');
+const base = 'http://127.0.0.1:' + server.address().port + '/skillup/';
+const profile = await mkdtemp(join(tmpdir(), 'skillup-edge-'));
+const edge = spawn(process.env.CHROMIUM_PATH || 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+  ['--headless=new', '--disable-gpu', '--remote-debugging-port=0', '--user-data-dir=' + profile, 'about:blank'],
+  { stdio: 'ignore' });
+let ws;
+const failures = [];
+const exceptions = [];
+const tests = [];
+try {
+  let portFile;
+  for (let i = 0; i < 100 && !portFile; i++) {
+    portFile = await readFile(join(profile, 'DevToolsActivePort'), 'utf8').catch(() => null);
+    if (!portFile) await sleep(100);
+  }
+  assert(portFile, 'Edge launched');
+  const [port, wsPath] = portFile.trim().split(/\r?\n/);
+  ws = new WebSocket('ws://127.0.0.1:' + port + wsPath);
+  await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; });
+  let id = 0;
+  let dialogDecision = true;
+  const pending = new Map();
+  ws.onmessage = ({ data }) => {
+    const reply = JSON.parse(data);
+    if (reply.id) {
+      const { resolve, reject } = pending.get(reply.id);
+      pending.delete(reply.id);
+      if (reply.error) reject(new Error(reply.error.message));
+      else resolve(reply.result);
+    }
+    if (reply.method === 'Page.javascriptDialogOpening') void page('Page.handleJavaScriptDialog', { accept: dialogDecision });
+    if (reply.method === 'Runtime.exceptionThrown') exceptions.push(reply.params.exceptionDetails.exception?.description || reply.params.exceptionDetails.text);
+  };
+  const send = (method, params = {}, sessionId) => new Promise((resolve, reject) => {
+    const seq = ++id;
+    pending.set(seq, { resolve, reject });
+    ws.send(JSON.stringify({ method, params, id: seq, sessionId }));
+  });
+  const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
+  const view = await send('Target.attachToTarget', { targetId, flatten: true });
+  const page = (method, params) => send(method, params, view.sessionId);
+  const ev = async (expression) => {
+    const res = await page('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: true });
+    if (res.exceptionDetails) throw new Error(res.exceptionDetails.exception?.description || res.exceptionDetails.text);
+    return res.result.value;
+  };
+  const wait = async (expression, timeout = 6500) => {
+    const end = Date.now() + timeout;
+    while (Date.now() < end) {
+      try { if (await ev(expression)) return; } catch {}
+      await sleep(40);
+    }
+    throw new Error('Timed out: ' + expression);
+  };
+  const click = async (selector) => { assert(await has(selector), 'Missing ' + selector); await ev('document.querySelector(' + JSON.stringify(selector) + ').click()'); };
+  const fill = (selector, value) => ev('document.querySelector(' + JSON.stringify(selector) + ').value=' + JSON.stringify(value));
+  const input = (selector,value) => ev('(()=>{const f=document.querySelector(' + JSON.stringify(selector) + '); f.value='+JSON.stringify(value)+'; f.dispatchEvent(new Event("input",{bubbles:true}));})()');
+  const has = (selector) => ev('!!document.querySelector(' + JSON.stringify(selector) + ')');
+  const shot = async (name) => {
+    const { data } = await page('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
+    await writeFile(join(out, name + '.png'), Buffer.from(data, 'base64'));
+  };
+  const size = (width, height, mobile = false) =>
+    page('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile });
+  const check = async (label, execute) => {
+    try {
+      await execute();
+      console.log('PASS ' + label);
+      tests.push(label);
+    } catch (error) {
+      console.log('FAIL ' + label + ' | ' + error.message);
+      failures.push(label + ' | ' + error.message);
+    }
+  };
+  const solve = async () => {
+    const card = await ev('session.queue[session.index].card');
+    if (card.type === 'choice') await click('[data-opt="' + card.a + '"]');
+    else if (card.type === 'build') {
+      for (let i = 0; i < card.parts.length; i++) await click('[data-pool="' + i + '"]');
+    } else await input('#ans-in', card.accept[0]);
+    await click('#check');
+    assert(await has('.study-feedback.is-correct'), card.q);
+    await click('#next');
+  };
+  const signIn = async (email, password) => {
+    await fill('#au-email', email);
+    await fill('#au-pass', password);
+    await click('#au-go');
+  };
+  await page('Page.enable');
+  await page('Runtime.enable');
+  await page('Page.bringToFront');
+  await page('Emulation.setFocusEmulationEnabled', { enabled: true });
+  await page('Network.enable');
+  await size(1440, 900);
+  await page('Page.navigate', { url: base });
+
+
+  await check('Onboarding steps, back, preferences, protected login', async () => {
+    await wait('document.querySelector("#ob-next")');
+    assert(await ev('document.querySelector(".nav").hidden'));
+    await click('#ob-next');
+    await click('#ob-back');
+    await click('#ob-next');
+    await click('#ob-next');
+    await click('[data-goal="10"]');
+    await click('#ob-next');
+    await click('[data-pick="english"]');
+    await click('[data-pick="code"]');
+    await click('[data-pick="code"]');
+    await click('#ob-done');
+    assert(await has('#au-email'));
+    assert(await ev('document.querySelector(".nav").hidden'));
+  });
+
+  await check('Login validation, registration toggle and confirmation', async () => {
+    await signIn('learner@example.test', 'wrong-password');
+    await wait('!document.querySelector("#au-error").hidden');
+    assert.equal(await ev('document.querySelector("#au-email").value'), 'learner@example.test');
+    await click('#au-switch');
+    await click('#au-switch');
+    await click('#au-switch');
+    await fill('#au-name', 'Тестовый ученик');
+    await fill('#au-pass2', 'mismatch-password');
+    await signIn('learner@example.test', 'sample-password');
+    await wait('document.querySelector("#au-error").textContent.includes("не совпадают")');
+    await fill('#au-pass2', 'sample-password');
+    await click('#au-go');
+    await wait('document.querySelector(".hero")');
+    assert.equal(await ev('S.settings.goal'), 10);
+    assert.equal(await ev('pickedSkills().length'), 1);
+  });
+
+  await check('Dashboard, stats, awards, full catalog, map and back routes', async () => {
+    await click('#to-map');
+    assert.equal(await ev('document.querySelectorAll(".mnode").length'), 5);
+    await click('.sksel [data-map="code"]');
+    assert(await ev('document.querySelector(".rank__name").textContent.includes("Программирование")'));
+    await click('.tree [data-map="science"]');
+    assert.equal(await ev('mapSkill'), 'science');
+    assert(await ev('document.querySelector(".map__svg path").getAttribute("d").startsWith("M ")'));
+    await click('.mnode.is-target');
+    assert(await has('.lesson-example'));
+    await click('#quit');
+    await click('#back-today');
+    await click('[data-skill="english"]');
+    assert.equal(await ev('mapSkill'), 'english');
+    await click('[data-tab="stats"]');
+    assert(await has('.heat'));
+    await click('[data-tab="awards"]');
+    assert(await has('.awards'));
+    await click('[data-tab="skills"]');
+    assert.equal(await ev('document.querySelectorAll(".lesson").length'), 30);
+    assert.equal(await ev('document.querySelectorAll(".lesson:disabled").length'), 24);
+    await click('[data-lesson="js-1"]');
+    await shot('example-desktop');
+    await size(390, 844, true);
+    await shot('example-mobile');
+    await size(1440, 900);
+    assert(await has('.lesson-example code'));
+    await click('#quit');
+  });
+
+  await check('Choice confirmation, feedback without speech, review queue and persisted input', async () => {
+    await click('[data-tab="today"]');
+    await click('#start');
+    assert(await has('.lesson-example'));
+    assert(await ev('document.querySelector("#check").disabled'));
+    const wrong = await ev('(session.queue[0].card.a + 1) % session.queue[0].card.options.length');
+    await click('[data-opt="' + wrong + '"]');
+    assert(await ev('session.answer == null && S.stats.totalAnswers === 0 && !document.querySelector("#check").disabled'));
+    await click('#check');
+    assert(await has('.study-feedback.is-incorrect'));
+    assert.equal(await ev('session.queue.length'), 9);
+    assert(!(await has('#speak, .study-hearts, #heart-clock')));
+    assert(await ev('typeof speak === "undefined"'));
+    await shot('feedback-desktop');
+    await click('#next');
+    await solve(); await solve(); await solve();
+    assert(await has('#ans-in'));
+    await input('#ans-in', 'PLEA');
+    await click('#quit');
+    assert(await ev('session.paused && document.querySelector("#start").textContent.includes("Продолжить")'));
+    await page('Page.reload');
+    await wait('document.querySelector("#start")');
+    await click('#start');
+    assert.equal(await ev('document.querySelector("#ans-in").value'), 'PLEA');
+    await input('#ans-in', 'PLEASE!');
+    await click('#check');
+    assert(await has('.study-feedback.is-correct'));
+    await click('#next');
+    await solve();
+    assert.equal(await ev('session.queue[session.index].card.type'), 'build');
+    await click('[data-pool="0"]');
+    assert(await ev('document.querySelector("#check").disabled'));
+    await click('[data-back="0"]');
+    assert(await has('[data-pool="0"]'));
+    await click('[data-pool="0"]');
+    await size(390, 844, true);
+    await shot('exercise-mobile');
+    assert(await ev('document.documentElement.scrollWidth <= innerWidth'));
+    await page('Page.reload');
+    await wait('session?.chosen?.length === 1 && document.querySelector("[data-back]")');
+    for (let i = 1; i <= 5; i++) await click('[data-pool="' + i + '"]');
+    await click('#check');
+    assert(await has('.study-feedback.is-correct'));
+    await click('#next');
+    await solve(); await solve();
+    assert(await has('#study-next-lesson'));
+    const xp = await ev('S.xp');
+    await page('Page.reload');
+    await wait('document.querySelector("#done")');
+    assert.equal(await ev('S.xp'), xp);
+    await click('#study-next-lesson');
+    assert.equal(await ev('session.queue[0].lesson.id'), 'en-2');
+    await click('#quit');
+    await size(1440, 900);
+  });
+
+  await check('Personal practice from home, unlimited errors with an old zero-heart account', async () => {
+    await click('[data-tab="today"]');
+    await ev('S.hearts=0; S.heartsAt=Date.now(); render()');
+    assert(await has('#hard-go'));
+    await shot('my-practice');
+    await click('#hard-go');
+    assert.equal(await ev('session.mode'), 'mistakes');
+    const before = await ev('S.stats.totalAnswers');
+    await click('#skip-answer');
+    assert(await has('.is-explained'));
+    assert.equal(await ev('S.stats.totalAnswers'), before);
+    await click('#next');
+    for (let i=0;i<7;i++) {
+      const wrong = await ev('(session.queue[session.index].card.a + 1) % session.queue[session.index].card.options.length');
+      await click('[data-opt="' + wrong + '"]');
+      await click('#check');
+      assert(await has('.is-incorrect'));
+      await click('#next');
+      assert(await has('.study-question'));
+    }
+    await solve();
+    await click('#done');
+    assert(await has('#hard-go'));
+    await click('#to-map');
+    await click('.sksel [data-map="science"]');
+    assert(!(await has('#hard-go')));
+    await click('.sksel [data-map="english"]');
+    await click('#hard-go');
+    await solve();
+    assert(await ev('document.querySelector(".recap-result").textContent.includes("1 из 1")'));
+    await click('#done');
+    assert(!(await has('#hard-go')));
+  });
+
+  await check('Visible theory and first graded question share a screen on mobile', async () => {
+    await click('[data-tab="skills"]');
+    await size(390, 844, true);
+    await click('[data-lesson="mo-1"]');
+    assert(await has('.lesson-example'));
+    assert(await has('#answer-form'));
+    assert(!(await has('details, #begin, #speak, #heart-clock')));
+    await wait('!document.querySelector(".toast")');
+    await shot('money-mobile');
+    await click('#quit');
+    await size(1440,900);
+    await click('[data-tab="today"]');
+  });
+
+  await check('Focus presets, pause, reset and one reward at completion', async () => {
+    const n = await ev('S.stats.focusCount');
+    await click('#to-focus');
+    for (const m of [15,45,25,5]) {
+      await click('[data-min="' + m + '"]');
+      assert.equal(await ev('focusState.left'), m * 60);
+    }
+    await click('#focus-go');
+    assert(await ev('document.querySelector("[data-min]").disabled && focusState.running'));
+    await click('#focus-go');
+    assert(await ev('!focusState.running && focusState.left > 0'));
+    await click('#focus-go');
+    await ev('focusState.endAt=Date.now()-100');
+    await wait('S.stats.focusCount === ' + (n + 1));
+    await click('#focus-go');
+    assert(await ev('focusState.endAt - Date.now() > 298000'));
+    await click('#focus-reset');
+    assert(await ev('!focusState.running && focusState.left === 300'));
+    await click('#back-today');
+  });
+
+  await check('Profile navigation, goal, sound, notifications and installation', async () => {
+    await click('#to-me');
+    await click('#to-stats');
+    assert(await has('.heat'));
+    await click('[data-tab="today"]');
+    await click('#to-me');
+    await click('#to-awards');
+    assert(await has('.awards'));
+    await click('[data-tab="today"]');
+    await click('#to-me');
+    await input('#goal', '15');
+    assert.equal(await ev('S.settings.goal'), 15);
+    assert.equal(await ev('S.settings.sound'), false);
+    await click('#sound');
+    assert.equal(await ev('S.settings.sound'), true);
+    await click('#sound');
+    await ev('Notification.requestPermission=async()=>"denied"');
+    await click('#remind');
+    await wait('!document.querySelector("#remind").disabled');
+    assert(await ev('!S.settings.reminder && !document.querySelector("#remind").checked'));
+    await ev('Notification.requestPermission=async()=>"granted"');
+    await click('#remind');
+    await wait('S.settings.reminder && !document.querySelector("#remind").disabled');
+    await click('#remind');
+    assert.equal(await ev('S.settings.reminder'), false);
+    await ev('window.prompted=0; const fakeInstall=new Event("beforeinstallprompt",{cancelable:true}); fakeInstall.prompt=async()=>{prompted++}; fakeInstall.userChoice=Promise.resolve({outcome:"dismissed"}); dispatchEvent(fakeInstall)');
+    await click('#install-app');
+    await wait('!window.__install && window.prompted === 1');
+    await click('#redo-onboard');
+    await click('#ob-skip');
+    assert(await has('.hero'));
+    await click('#to-me');
+  });
+
+  await check('League error, retry, empty and populated states, back to profile', async () => {
+    league = 'delay';
+    await click('#to-league');
+    assert(await ev('document.querySelector("#league-refresh").disabled'));
+    await wait('document.querySelector(".lg__row")');
+    league = 'error';
+    await click('#league-refresh');
+    await wait('document.body.innerText.includes("Лига временно недоступна")');
+    league = 'empty';
+    await click('#league-refresh');
+    await wait('document.body.innerText.includes("Пока в лиге пусто")');
+    league = 'ok';
+    await click('#league-refresh');
+    await wait('document.querySelector(".lg__row.is-me")');
+    await click('#back-league');
+    assert(await has('#sync-now'));
+  });
+
+  await check('Export and import preserve valid data and reject invalid files', async () => {
+    await ev('window.exported=null; const originalUrl = URL.createObjectURL; URL.createObjectURL=(blob)=>{window.exported=blob; return originalUrl(blob)}');
+    await click('#export');
+    const snapshot = await ev('exported.text().then(JSON.parse)');
+    assert(snapshot.xp > 0 && snapshot.cards['en-1#0']);
+    assert.equal(snapshot.owner, undefined);
+    await ev('window.picker=0; document.querySelector("#import-file").click=()=>{picker++}');
+    await click('#import');
+    assert.equal(await ev('picker'), 1);
+    const importFile = (data) => ev('(()=>{const f=document.querySelector("#import-file"); const dt=new DataTransfer(); dt.items.add(new File([' +
+      JSON.stringify(JSON.stringify(data)) + '],"backup.json",{type:"application/json"})); f.files=dt.files; f.dispatchEvent(new Event("change")); return true;})()');
+    const initialXp = await ev('S.xp');
+    await importFile({ xp: 99 });
+    await wait('document.querySelector("#toasts").textContent.includes("не похож")');
+    assert.equal(await ev('S.xp'), initialXp);
+    snapshot.xp = initialXp + 20;
+    dialogDecision = false;
+    await importFile(snapshot);
+    await sleep(150);
+    assert.equal(await ev('S.xp'), initialXp);
+    dialogDecision = true;
+    await importFile(snapshot);
+    await wait('S.xp === ' + snapshot.xp);
+  });
+
+  await check('Concurrent revision conflicts, late edits and failed reset preserve data', async () => {
+    await click('#sync-now');
+    await wait('document.querySelector(".synced").textContent.includes("Сохранено")');
+    const account = accounts.get('learner@example.test');
+    const originalXp = account.progress.xp;
+    staleOnce = true;
+    await ev('addXp(5); save(); true');
+    const update = await ev('syncNow()');
+    assert.equal(update.ok, true);
+    assert.equal(account.progress.xp, originalXp + 5);
+    assert(mergeCount >= 1);
+    lag = 350;
+    await ev('addXp(5); save(); window.syncTest=syncNow(); true');
+    await sleep(125);
+    await ev('addXp(10); save(); true');
+    const newest = await ev('S.xp');
+    await ev('window.syncTest');
+    assert.equal(await ev('S.xp'), newest);
+    await ev('syncNow()');
+    assert.equal(account.progress.xp, newest);
+    lag = 0;
+    rejectReset = true;
+    await click('#reset');
+    await wait('!app.inert && document.querySelector("#toasts").textContent.includes("Сброс временно недоступен")');
+    assert.equal(await ev('S.xp'), newest);
+    assert.equal(account.progress.xp, newest);
+    rejectReset = false;
+  });
+
+  await check('Offline reload and dirty state sync on reconnect', async () => {
+    await wait('navigator.serviceWorker.controller');
+    const cache = await ev('caches.keys()');
+    assert(cache.includes('skillup-v7'));
+    const urls = await ev('caches.open("skillup-v7").then(c=>c.keys()).then(r=>r.map(i=>i.url))');
+    assert(urls.some((url) => url.endsWith('/study.js')));
+    assert(urls.every((url) => !url.includes('/api/')));
+    await click('#back-today');
+    await page('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
+    await page('Page.reload');
+    await wait('document.querySelector(".hero") && !navigator.onLine');
+    await click('#to-me');
+    await wait('document.querySelector(".synced").textContent === "Офлайн"');
+    await ev('addXp(15); save()');
+    const offlineXp = await ev('S.xp');
+    await click('#reset');
+    assert.equal(await ev('S.xp'), offlineXp);
+    await page('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+    await wait('document.querySelector(".synced").textContent.includes("Сохранено")');
+    assert.equal(accounts.get('learner@example.test').progress.xp, offlineXp);
+  });
+
+  await check('Playback through all 30 lessons including exact grading of 188 exercises', async () => {
+    await click('[data-tab="skills"]');
+    const ids = await ev('SKILLS.flatMap(s=>s.lessons.map(l=>l.id))');
+    for (const id of ids) {
+      if (await ev('!!S.lessons[' + JSON.stringify(id) + ']')) continue;
+      await click('[data-lesson="' + id + '"]');
+      assert(await has('.lesson-example'));
+      for (let attempt = 0; attempt < 20 && !await has('#done'); attempt++) await solve();
+      assert(await has('#done'), id + ' did not complete');
+      assert(await ev('!!S.lessons[' + JSON.stringify(id) + ']'), id + ' was not saved');
+      await click('#done');
+    }
+    assert.equal(await ev('Object.keys(S.lessons).length'), 30);
+    assert.equal(await ev('Object.keys(S.cards).length'), 188);
+    await ev('S.cards["sc-1#0"].due=0; S.settings.picked=["english"]; render()');
+    assert(await ev('dueCards().some(i=>i.id==="sc-1#0")'));
+    await click('[data-tab="today"]');
+    await click('#to-me');
+    await click('#to-qr');
+    await wait('document.querySelector(".qr-page__code img")?.naturalWidth > 0');
+    await click('.qr-page__code a');
+    await wait('document.querySelector(".hero")');
+  });
+
+  await check('Responsive viewports and keyboard focus', async () => {
+    await sleep(3000);
+    for (const [width, height] of [[320,568],[390,844],[820,1180],[1440,900]]) {
+      await size(width, height, width < 1020);
+      for (const tab of ['today','skills','stats','awards']) {
+        await click('[data-tab="' + tab + '"]');
+        assert(await ev('document.documentElement.scrollWidth <= innerWidth'), tab + ' at ' + width);
+        if (tab === 'today' || tab === 'skills') await shot(tab + '-' + width);
+      }
+    }
+    await page('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+    await ev('document.querySelector(".nav__b").focus()');
+    await page('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, nativeVirtualKeyCode: 9 });
+    await page('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+    assert(await ev('document.activeElement.dataset.tab === "skills" && document.activeElement.matches(":focus-visible")'));
+    assert(await ev('getComputedStyle(document.activeElement).transitionDuration === "0s"'));
+  });
+
+  await check('Successful reset, logout, isolated second account, cancel and confirm account removal', async () => {
+    await click('[data-tab="today"]');
+    await click('#to-me');
+    await click('#reset');
+    await wait('S.xp === 0 && !app.inert');
+    assert.equal(accounts.get('learner@example.test').progress.xp, 0);
+    await click('#logout');
+    await wait('document.querySelector("#au-switch")');
+    await click('#au-switch');
+    await fill('#au-name', 'Другой ученик');
+    await fill('#au-pass2', 'sample-password');
+    await signIn('second@example.test', 'sample-password');
+    await wait('document.querySelector(".hero")');
+    assert.equal(await ev('S.xp'), 0);
+    await click('#to-me');
+    dialogDecision = false;
+    await click('#del-acc');
+    assert(await has('#logout'));
+    dialogDecision = true;
+    await click('#del-acc');
+    await wait('document.querySelector("#auth-form")');
+    assert(!accounts.has('second@example.test'));
+    assert(accounts.has('learner@example.test'));
+    await signIn('learner@example.test', 'sample-password');
+    await wait('document.querySelector(".hero")');
+  });
+
+  await check('No unhandled JavaScript exceptions', async () => assert.deepEqual(exceptions, []));
+  console.log('Результаты проверки:', out);
+  await writeFile(join(out, 'test-results.json'), JSON.stringify({ tests, failures }, null, 2));
+  if (failures.length) process.exitCode = 1;
+} finally {
+  ws?.close();
+  edge.kill();
+  server.closeAllConnections();
+  server.close();
+}

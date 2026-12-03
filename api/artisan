@@ -16,11 +16,8 @@ if (is_file(__DIR__ . '/vendor/autoload.php')) {
     exit(1);
 }
 
-// Подхватываем скомпилированные файлы фреймворка, если они есть
-$compiledPath = __DIR__ . '/cache/compiled.php';
-
 /** @var Application $app */
-$app = require_once __DIR__ . '/app.php';
+$app = require_once __DIR__ . '/bootstrap/app.php';
 
 $status = $app->handleCommand(new Symfony\Component\Console\Input\ArgvInput());
 

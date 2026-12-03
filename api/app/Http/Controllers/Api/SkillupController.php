@@ -9,8 +9,10 @@ use App\Models\User;
 use App\Services\SkillupMerger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -47,9 +49,9 @@ class SkillupController extends Controller
      * @param array<string, mixed>|null $progress
      * @return array<string, mixed>|null
      */
-    private function present(?array $progress): ?array
+    private function present(mixed $progress): ?array
     {
-        if ($progress === null) {
+        if (! is_array($progress)) {
             return null;
         }
         foreach (self::MAP_FIELDS as $key) {
@@ -83,58 +85,12 @@ class SkillupController extends Controller
     /**
      * PUT /api/skillup/progress
      *
-     * Полностью перезаписать прогресс (последняя запись побеждает).
-     *
-     * Если на сервере лежит более свежая правка по часам устройства,
-     * сохранение всё равно происходит — клиент имеет право перезаписать, —
-     * но в ответе поднимается флаг conflict. Приложение по нему может
-     * предложить пользователю объединение вместо затирания.
+     * Сохранить снимок прогресса. Если клиент указал версию, на которой
+     * основаны правки, отказываем в записи при расхождении версий.
      */
     public function update(SaveSkillupProgressRequest $request): JsonResponse
     {
-        /** @var User $user */
-        $user = $request->user();
-
-        $clean = SkillupMerger::normalize($request->validated('progress'));
-        $clientAt = $request->validated('client_updated_at');
-
-        $row = SkillupProgress::query()->where('user_id', $user->id)->first();
-        $created = $row === null;
-
-        $conflict = false;
-        if ($row && $row->client_updated_at && $clientAt) {
-            /* правка на сервере сделана позже той, что принесло устройство */
-            $conflict = $row->client_updated_at->greaterThan(
-                \Illuminate\Support\Carbon::parse($clientAt)
-            );
-        }
-
-        if ($created) {
-            $row = new SkillupProgress();
-            $row->user_id = $user->id;
-            $row->revision = 1;
-        } else {
-            $row->revision = $row->revision + 1;
-        }
-
-        $row->progress = $clean;
-        $row->client_updated_at = $clientAt
-            ? \Illuminate\Support\Carbon::parse($clientAt)
-            : now();
-        $row->save();
-
-        return response()->json([
-            'message' => $created ? 'Прогресс сохранён впервые.' : 'Прогресс сохранён.',
-            'progress' => $row->progress,
-            'revision' => $row->revision,
-            'created' => $created,
-            'conflict' => $conflict,
-            'conflict_hint' => $conflict
-                ? 'На сервере была более свежая запись. Возможно, вы занимались с другого устройства — используйте объединение, чтобы не потерять прогресс.'
-                : null,
-            'updated_at' => $row->updated_at?->toIso8601String(),
-            'client_updated_at' => $row->client_updated_at?->toIso8601String(),
-        ]);
+        return $this->saveProgress($request, merge: false);
     }
 
     /**
@@ -147,26 +103,73 @@ class SkillupController extends Controller
      * карточки — по более выученной. Что именно изменилось, видно в
      * поле merged: приложение показывает это пользователю.
      */
-    public function merge(Request $request): JsonResponse
+    public function merge(SaveSkillupProgressRequest $request): JsonResponse
+    {
+        return $this->saveProgress($request, merge: true);
+    }
+
+    private function saveProgress(SaveSkillupProgressRequest $request, bool $merge): JsonResponse
     {
         /** @var User $user */
         $user = $request->user();
+        $data = $request->validated();
+        $local = $merge ? $data['progress'] : SkillupMerger::normalize($data['progress']);
+        $clientAt = isset($data['client_updated_at'])
+            ? Carbon::parse($data['client_updated_at'])->setTimezone(config('app.timezone'))
+            : null;
 
-        $data = $request->validate([
-            'progress' => ['required', 'array'],
-            'client_updated_at' => ['nullable', 'date'],
-        ], [
-            'progress.required' => 'Не передан прогресс устройства.',
-            'progress.array' => 'Прогресс должен быть объектом.',
-        ]);
+        return DB::transaction(function () use ($user, $data, $local, $clientAt, $merge) {
+            // Блокируем существующую строку пользователя даже при первой записи прогресса.
+            User::query()->lockForUpdate()->findOrFail($user->id);
+            $row = SkillupProgress::query()->where('user_id', $user->id)->first();
+            $revision = $row?->revision ?? 0;
+            if (isset($data['base_revision']) && (int) $data['base_revision'] !== $revision) {
+                return response()->json([
+                    'message' => 'Прогресс обновился на другом устройстве. Загрузите новую версию.',
+                    'revision' => $revision,
+                ], 409);
+            }
 
-        $local = SkillupMerger::normalize($data['progress']);
-        $row = SkillupProgress::query()->where('user_id', $user->id)->first();
-        $server = $row ? SkillupMerger::normalize($row->progress ?? []) : [];
+            $created = $row === null;
+            $server = is_array($row?->progress) ? $row->progress : [];
+            $serverAt = $row?->client_updated_at;
+            $newerOnServer = $clientAt && $serverAt && $serverAt->greaterThan($clientAt);
+            $progress = $merge
+                ? SkillupMerger::merge($local, $server, $clientAt && $serverAt ? ! $newerOnServer : null)
+                : $local;
+            $row ??= new SkillupProgress(['user_id' => $user->id]);
+            $row->revision = $revision + 1;
+            $row->progress = $progress;
+            $row->client_updated_at = $merge && $newerOnServer ? $serverAt : ($clientAt ?? now());
+            $row->save();
 
-        $merged = SkillupMerger::merge($local, $server);
+            $result = [
+                'message' => $created ? 'Прогресс сохранён впервые.' : 'Прогресс сохранён.',
+                'progress' => $this->present($row->progress),
+                'revision' => $row->revision,
+                'updated_at' => $row->updated_at?->toIso8601String(),
+                'client_updated_at' => $row->client_updated_at?->toIso8601String(),
+            ];
 
-        /* что дало объединение — считаем до записи */
+            if ($merge) {
+                $result['message'] = 'Прогресс объединён.';
+                $result['server_time'] = now()->toIso8601String();
+                $result['merged'] = $this->mergeSummary($server, $progress);
+            } else {
+                $result['created'] = $created;
+                $result['conflict'] = $newerOnServer;
+                $result['conflict_hint'] = $newerOnServer
+                    ? 'По времени на сервере была более свежая запись. Проверьте часы на устройствах.'
+                    : null;
+            }
+
+            return response()->json($result);
+        }, 3);
+    }
+
+    private function mergeSummary(array $server, array $merged): array
+    {
+        $server = $server === [] ? [] : SkillupMerger::normalize($server);
         $before = [
             'xp' => $server['xp'] ?? 0,
             'cards' => count($server['cards'] ?? []),
@@ -174,44 +177,18 @@ class SkillupController extends Controller
             'lessons' => count($server['lessons'] ?? []),
         ];
 
-        if ($row === null) {
-            $row = new SkillupProgress();
-            $row->user_id = $user->id;
-            $row->revision = 1;
-        } else {
-            $row->revision = $row->revision + 1;
-        }
-        $row->progress = $merged;
-        /* Поле необязательное: если клиент его не прислал, ставим серверное
-           время. Обращаться к $data['client_updated_at'] напрямую нельзя —
-           отсутствующий ключ даёт предупреждение, Laravel превращает его в
-           исключение, и вместо 200 прилетает 500. */
-        $clientAt = $data['client_updated_at'] ?? null;
-        $row->client_updated_at = $clientAt
-            ? \Illuminate\Support\Carbon::parse($clientAt)
-            : now();
-        $row->save();
-
-        return response()->json([
-            'message' => 'Прогресс объединён.',
-            'progress' => $row->progress,
-            'revision' => $row->revision,
-            'updated_at' => $row->updated_at?->toIso8601String(),
-            'client_updated_at' => $row->client_updated_at?->toIso8601String(),
-            'server_time' => now()->toIso8601String(),
-            'merged' => [
-                'had_server_progress' => $server !== [],
-                'xp_before' => $before['xp'],
-                'xp_after' => $merged['xp'] ?? 0,
-                'xp_gained' => max(0, ($merged['xp'] ?? 0) - $before['xp']),
-                'cards_total' => count($merged['cards'] ?? []),
-                'cards_added' => max(0, count($merged['cards'] ?? []) - $before['cards']),
-                'achievements_total' => count($merged['achievements'] ?? []),
-                'achievements_added' => max(0, count($merged['achievements'] ?? []) - $before['achievements']),
-                'lessons_total' => count($merged['lessons'] ?? []),
-                'lessons_added' => max(0, count($merged['lessons'] ?? []) - $before['lessons']),
-            ],
-        ]);
+        return [
+            'had_server_progress' => $server !== [],
+            'xp_before' => $before['xp'],
+            'xp_after' => $merged['xp'],
+            'xp_gained' => max(0, $merged['xp'] - $before['xp']),
+            'cards_total' => count($merged['cards']),
+            'cards_added' => max(0, count($merged['cards']) - $before['cards']),
+            'achievements_total' => count($merged['achievements']),
+            'achievements_added' => max(0, count($merged['achievements']) - $before['achievements']),
+            'lessons_total' => count($merged['lessons']),
+            'lessons_added' => max(0, count($merged['lessons']) - $before['lessons']),
+        ];
     }
 
     /**
@@ -219,74 +196,42 @@ class SkillupController extends Controller
      *
      * Удалить аккаунт вместе со всеми данными.
      *
-     * Действие необратимое, поэтому есть две защиты:
-     *   1. если клиент прислал пароль — он обязан быть верным;
-     *   2. сотрудник (admin или manager) не может удалить себя этим
-     *      маршрутом, иначе магазин останется без доступа в админку.
-     *
-     * Связанные записи удаляются явными запросами, а не расчётом на
-     * ON DELETE CASCADE: так поведение не зависит от того, как именно
-     * создавались внешние ключи на конкретной базе.
+     * Удаление требует подтверждения и недоступно для сотрудника.
+     * Если указан пароль, проверяем его перед удалением.
      */
     public function destroyAccount(Request $request): JsonResponse
     {
-        /** @var User $user */
-        $user = $request->user();
-
+        $id = $request->user()->id;
         $data = $request->validate([
             'password' => ['nullable', 'string'],
-            'confirm' => ['nullable', 'accepted'],
+            'confirm' => ['required', 'accepted'],
         ], [
+            'confirm.required' => 'Подтвердите удаление аккаунта.',
             'confirm.accepted' => 'Подтвердите удаление аккаунта.',
         ]);
 
-        if ($user->isStaff()) {
-            throw ValidationException::withMessages([
-                'account' => ['Аккаунт сотрудника нельзя удалить из приложения. Обратитесь к администратору.'],
-            ]);
-        }
-
-        if (! empty($data['password']) && ! Hash::check($data['password'], $user->password)) {
-            throw ValidationException::withMessages([
-                'password' => ['Неверный пароль.'],
-            ]);
-        }
-
-        $id = $user->id;
-        $removed = [];
-
-        DB::transaction(function () use ($id, $user, &$removed) {
-            /* Прогресс SkillUp */
-            $removed['skillup_progress'] = SkillupProgress::query()->where('user_id', $id)->delete();
-
-            /* Избранное и бронирования принадлежат только аккаунту */
-            $removed['favorites'] = DB::table('favorites')->where('user_id', $id)->delete();
-            $removed['bookings'] = DB::table('bookings')->where('user_id', $id)->delete();
-
-            /* Заказы: сначала позиции, иначе останутся висеть без заказа */
-            $orderIds = DB::table('orders')->where('user_id', $id)->pluck('id')->all();
-            if ($orderIds !== []) {
-                DB::table('order_items')->whereIn('order_id', $orderIds)->delete();
-                $removed['orders'] = DB::table('orders')->whereIn('id', $orderIds)->delete();
-            } else {
-                $removed['orders'] = 0;
+        $removed = DB::transaction(function () use ($id, $data) {
+            $user = User::query()->lockForUpdate()->findOrFail($id);
+            if ($user->isStaff()) {
+                throw ValidationException::withMessages([
+                    'account' => ['Аккаунт сотрудника нельзя удалить из приложения. Обратитесь к администратору.'],
+                ]);
+            }
+            if (isset($data['password']) && ! Hash::check($data['password'], $user->password)) {
+                throw ValidationException::withMessages(['password' => ['Неверный пароль.']]);
             }
 
-            /* Заявки и отзывы обезличиваем: они нужны магазину как история
-               работ, но привязки к человеку в них остаться не должно. */
-            $removed['repairs_anonymized'] = DB::table('repair_requests')->where('user_id', $id)->update(['user_id' => null]);
-            $removed['trade_ins_anonymized'] = DB::table('trade_ins')->where('user_id', $id)->update(['user_id' => null]);
-            $removed['reviews_anonymized'] = DB::table('reviews')->where('user_id', $id)->update(['user_id' => null]);
-
-            /* Токены и сессии — иначе выданный токен останется рабочим */
-            $removed['tokens'] = DB::table('personal_access_tokens')
-                ->where('tokenable_type', User::class)
-                ->where('tokenable_id', $id)
-                ->delete();
+            $removed['skillup_progress'] = SkillupProgress::query()->where('user_id', $id)->delete();
+            $removed += $this->deleteLegacyStoreData($id);
+            $removed['tokens'] = $user->tokens()->delete();
             $removed['sessions'] = DB::table('sessions')->where('user_id', $id)->delete();
+            if (Schema::hasTable('password_reset_tokens')) {
+                DB::table('password_reset_tokens')->where('email', $user->email)->delete();
+            }
 
             $user->delete();
-        });
+            return $removed;
+        }, 3);
 
         return response()->json([
             'message' => 'Аккаунт и все связанные данные удалены.',
@@ -295,33 +240,69 @@ class SkillupController extends Controller
     }
 
     /**
+     * В установке с магазином сохраняем прежнее удаление связанных данных.
+     * Отдельная установка SkillUp не содержит таблиц магазина.
+     */
+    private function deleteLegacyStoreData(int $userId): array
+    {
+        $removed = [];
+        foreach (['favorites', 'bookings'] as $table) {
+            $removed[$table] = Schema::hasTable($table)
+                ? DB::table($table)->where('user_id', $userId)->delete()
+                : 0;
+        }
+
+        $removed['orders'] = 0;
+        if (Schema::hasTable('orders')) {
+            $orders = DB::table('orders')->where('user_id', $userId);
+            $orderIds = $orders->pluck('id');
+            if ($orderIds->isNotEmpty() && Schema::hasTable('order_items')) {
+                DB::table('order_items')->whereIn('order_id', $orderIds)->delete();
+            }
+            $removed['orders'] = $orders->delete();
+        }
+
+        foreach (['repairs_anonymized' => 'repair_requests', 'trade_ins_anonymized' => 'trade_ins', 'reviews_anonymized' => 'reviews'] as $key => $table) {
+            $removed[$key] = Schema::hasTable($table)
+                ? DB::table($table)->where('user_id', $userId)->update(['user_id' => null])
+                : 0;
+        }
+        return $removed;
+    }
+
+    /**
      * Лига недели: сколько опыта набрал каждый игрок с понедельника.
      *
      * Опыт по дням приложение хранит в прогрессе под ключом xpDays
-     * (дата → опыт). Сервер складывает значения за текущую неделю —
-     * таблица честная и считается без участия клиента.
+     * (дата → опыт). Сервер складывает присланные значения за прошедшие
+     * дни текущей недели и за сегодня.
      */
     public function league(Request $request): JsonResponse
     {
-        $monday = date('Y-m-d', strtotime('monday this week'));
+        $today = now()->toDateString();
+        $monday = now()->startOfWeek(Carbon::MONDAY)->toDateString();
 
         $rows = DB::table('skillup_progress')
             ->join('users', 'users.id', '=', 'skillup_progress.user_id')
             ->select('skillup_progress.user_id', 'skillup_progress.progress', 'users.name')
-            ->get();
+            ->orderBy('skillup_progress.user_id')
+            ->cursor();
 
-        $me = $request->user()->id;
+        $me = (int) $request->user()->id;
         $board = [];
         foreach ($rows as $row) {
-            $progress = json_decode((string) $row->progress, true) ?: [];
+            $progress = json_decode((string) $row->progress, true);
+            if (! is_array($progress)) {
+                continue;
+            }
             $xpDays = $progress['xpDays'] ?? [];
             if (! is_array($xpDays)) {
                 continue;
             }
             $sum = 0;
             foreach ($xpDays as $date => $xp) {
-                if (is_string($date) && $date >= $monday) {
-                    $sum += (int) $xp;
+                if (is_string($date) && $date >= $monday && $date <= $today && is_numeric($xp)) {
+                    $sum += max(0, (int) $xp);
                 }
             }
             if ($sum <= 0) {

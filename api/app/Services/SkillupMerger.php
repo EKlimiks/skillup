@@ -16,7 +16,7 @@ namespace App\Services;
  *   достижения, уроки, навыки     → объединение множеств
  *   дни занятий                   → по каждому дню максимум
  *   карточки                      → выживает более «продвинутая»
- *   текущая серия и настройки     → берём с того устройства, где позже правили
+ *   баланс, сердечки, настройки  → берём с того устройства, где позже правили
  */
 final class SkillupMerger
 {
@@ -35,8 +35,6 @@ final class SkillupMerger
         'focusCount', 'focusMinutes',
     ];
 
-    private const SETTING_KEYS = ['goal', 'reminder', 'reminderTime'];
-
     private const CARD_KEYS = ['ef', 'interval', 'due', 'reps', 'lapses'];
 
     /**
@@ -51,7 +49,7 @@ final class SkillupMerger
 
         /* числа */
         foreach (['version', 'xp', 'streak', 'bestStreak', 'freezes', 'combo', 'bestCombo'] as $k) {
-            $out[$k] = self::int($raw[$k] ?? 0);
+            $out[$k] = max(0, self::int($raw[$k] ?? 0));
         }
 
         /* дата последнего занятия — строка вида 2026-10-16 */
@@ -122,7 +120,7 @@ final class SkillupMerger
             }
             $clean = [];
             foreach (self::CARD_KEYS as $k) {
-                $clean[$k] = $k === 'ef' ? self::float($card[$k] ?? 0) : self::int($card[$k] ?? 0);
+                $clean[$k] = $k === 'ef' ? self::float($card[$k] ?? 0) : max(0, self::int($card[$k] ?? 0));
             }
             /* коэффициент лёгкости ниже 1.3 ломает алгоритм SM-2 */
             $clean['ef'] = max(1.3, min(5.0, $clean['ef']));
@@ -184,6 +182,12 @@ final class SkillupMerger
             'reminder' => (bool) ($settings['reminder'] ?? false),
             'reminderTime' => self::timeOr($settings['reminderTime'] ?? null, '19:00'),
         ];
+        if (is_bool($settings['sound'] ?? null)) {
+            $out['settings']['sound'] = $settings['sound'];
+        }
+        if (is_array($settings['picked'] ?? null)) {
+            $out['settings']['picked'] = array_values(array_unique(array_filter($settings['picked'], self::validId(...))));
+        }
 
         /* счётчики */
         $stats = is_array($raw['stats'] ?? null) ? $raw['stats'] : [];
@@ -208,11 +212,11 @@ final class SkillupMerger
     /**
      * Объединить два прогресса. Ни один не должен потерять достигнутое.
      *
-     * @param array<string, mixed> $local нормализованный прогресс устройства
-     * @param array<string, mixed> $server нормализованный прогресс с сервера
+     * @param array<string, mixed> $local прогресс устройства
+     * @param array<string, mixed> $server сохранённый прогресс
      * @return array<string, mixed>
      */
-    public static function merge(array $local, array $server): array
+    public static function merge(array $local, array $server, ?bool $preferLocalState = null): array
     {
         $l = self::normalize($local);
         $s = self::normalize($server);
@@ -220,8 +224,10 @@ final class SkillupMerger
         /* Кто «новее» — тот и задаёт текущее состояние (серия, заморозки,
            настройки). Рекорды и счётчики при этом берём максимумом, чтобы
            ничего не потерять. */
-        $localIsNewer = self::compareDays($l['lastActive'], $s['lastActive']) >= 0;
+        $localIsNewer = $preferLocalState ?? (self::compareDays($l['lastActive'], $s['lastActive']) >= 0);
         $newer = $localIsNewer ? $l : $s;
+        $newerRaw = $localIsNewer ? $local : $server;
+        $older = $localIsNewer ? $s : $l;
 
         $out = [];
 
@@ -230,18 +236,20 @@ final class SkillupMerger
         $out['xp'] = max($l['xp'], $s['xp']);
         $out['bestStreak'] = max($l['bestStreak'], $s['bestStreak']);
         $out['bestCombo'] = max($l['bestCombo'], $s['bestCombo']);
-        $out['gems'] = max($l['gems'], $s['gems']);
 
         /* ── текущее состояние берём с более свежего устройства ── */
         $out['streak'] = $newer['streak'];
         $out['combo'] = $newer['combo'];
         $out['freezes'] = $newer['freezes'];
         $out['lastActive'] = $newer['lastActive'];
-        $out['hearts'] = $newer['hearts'];
-        $out['heartsAt'] = $newer['heartsAt'];
+        // Покупка уменьшает баланс. Старый снимок не должен возвращать потраченные гемы.
+        $out['gems'] = isset($newerRaw['gems']) ? $newer['gems'] : $older['gems'];
+        $heartState = isset($newerRaw['hearts']) ? $newer : $older;
+        $out['hearts'] = $heartState['hearts'];
+        $out['heartsAt'] = $heartState['heartsAt'];
 
         /* ── настройки: что выбрал пользователь на этом устройстве ── */
-        $out['settings'] = $localIsNewer ? $l['settings'] : $s['settings'];
+        $out['settings'] = array_replace($older['settings'], $newer['settings']);
 
         /* ── счётчики: максимум по каждому ── */
         $out['stats'] = [];
@@ -368,13 +376,17 @@ final class SkillupMerger
      */
     private static function betterCard(array $a, array $b): array
     {
+        // Большее число срывов означает новый цикл повторения после ошибки.
+        // Старый длинный интервал не должен убирать задание из личной подборки.
+        if ($a['lapses'] !== $b['lapses']) {
+            return $a['lapses'] > $b['lapses'] ? $a : $b;
+        }
         $better = $a;
         if ($b['interval'] > $a['interval']
             || ($b['interval'] === $a['interval'] && $b['reps'] > $a['reps'])
             || ($b['interval'] === $a['interval'] && $b['reps'] === $a['reps'] && $b['ef'] > $a['ef'])) {
             $better = $b;
         }
-        $better['lapses'] = max($a['lapses'], $b['lapses']);
         return $better;
     }
 

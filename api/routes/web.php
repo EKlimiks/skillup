@@ -25,34 +25,34 @@ Route::get('/health', function () {
     $database = 'ok';
 
     try {
-        DB::connection()->getPdo();
+        DB::selectOne('SELECT 1');
     } catch (\Throwable $e) {
         $database = 'error';
     }
 
     return response()->json([
-        'status' => 'ok',
+        'status' => $database === 'ok' ? 'ok' : 'error',
         'app' => config('app.name', 'SkillUp'),
         'environment' => app()->environment(),
         'php' => PHP_VERSION,
         'laravel' => app()->version(),
         'database' => $database,
         'time' => now()->toIso8601String(),
-    ]);
+    ], $database === 'ok' ? 200 : 503);
 });
 
 Route::get('/api/health', function () {
     $database = 'ok';
 
     try {
-        DB::connection()->getPdo();
+        DB::selectOne('SELECT 1');
     } catch (\Throwable $e) {
         $database = 'error';
     }
 
     return response()->json([
-        'status' => 'ok',
+        'status' => $database === 'ok' ? 'ok' : 'error',
         'database' => $database,
         'time' => now()->toIso8601String(),
-    ]);
+    ], $database === 'ok' ? 200 : 503);
 });

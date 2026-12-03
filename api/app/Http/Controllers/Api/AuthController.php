@@ -7,9 +7,11 @@ use App\Http\Requests\LoginRequest;
 use App\Http\Requests\RegisterRequest;
 use App\Http\Resources\UserResource;
 use App\Models\User;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 
@@ -26,16 +28,25 @@ class AuthController extends Controller
     {
         $data = $request->validated();
 
-        $user = User::query()->create([
-            'name' => $data['name'],
-            'email' => $data['email'],
-            'password' => $data['password'], // каст 'hashed' хеширует сам
-            'phone' => $data['phone'] ?? null,
-            'role' => User::ROLE_CLIENT,
-            'bonus_points' => 0,
-        ]);
-
-        $token = $user->createToken($data['device_name'] ?? 'skillup-web')->plainTextToken;
+        try {
+            [$user, $token] = DB::transaction(function () use ($data) {
+                $user = User::query()->create([
+                    'name' => $data['name'],
+                    'email' => $data['email'],
+                    'password' => $data['password'],
+                    'phone' => $data['phone'] ?? null,
+                    'role' => User::ROLE_CLIENT,
+                    'bonus_points' => 0,
+                ]);
+                $token = $user->createToken($data['device_name'] ?? 'skillup-web')->plainTextToken;
+                return [$user, $token];
+            });
+        } catch (UniqueConstraintViolationException $exception) {
+            if (! User::query()->where('email', $data['email'])->exists()) {
+                throw $exception;
+            }
+            throw ValidationException::withMessages(['email' => ['Пользователь с таким e-mail уже зарегистрирован.']]);
+        }
 
         return response()->json([
             'message' => 'Регистрация прошла успешно. Добро пожаловать в SkillUp!',

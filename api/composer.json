@@ -1,12 +1,12 @@
 {
     "name": "skillup/api",
     "type": "project",
-    "description": "SkillUp — API приложения для развития навыков: аккаунты, прогресс, лига (Laravel 11).",
+    "description": "SkillUp — API приложения для развития навыков: аккаунты, прогресс, лига (Laravel 12).",
     "keywords": ["laravel", "api", "sanctum", "skillup", "education"],
     "license": "MIT",
     "require": {
         "php": "^8.2",
-        "laravel/framework": "^11.0",
+        "laravel/framework": "^12.0",
         "laravel/sanctum": "^4.0",
         "laravel/tinker": "^2.9"
     },
@@ -53,6 +53,9 @@
         "optimize-autoloader": true,
         "preferred-install": "dist",
         "sort-packages": true,
+        "platform": {
+            "php": "8.2.0"
+        },
         "allow-plugins": {
             "pestphp/pest-plugin": true,
             "php-http/discovery": true

@@ -4,7 +4,8 @@
  * удаление аккаунта. Ничего не подделывается.
  */
 
-const BASE = (process.argv[2] || 'https://full-emerald.vps.ktk-45.ru') + '/api'
+const BASE = (process.argv[2] || 'http://127.0.0.1:8000').replace(/\/+$/, '') + '/api'
+const ORIGIN = new URL(BASE).origin
 const EMAIL = `skillup.test.${Date.now()}@example.com`
 const PASS = 'TestPass123'
 const NAME = 'Тест Тестов'
@@ -19,7 +20,7 @@ function check(name, ok, detail) {
 }
 
 async function call(method, path, { token, body } = {}) {
-  const headers = { Accept: 'application/json' }
+  const headers = { Accept: 'application/json', Origin: ORIGIN, Referer: ORIGIN + '/skillup/' }
   if (body) headers['Content-Type'] = 'application/json'
   if (token) headers.Authorization = 'Bearer ' + token
 
@@ -56,7 +57,7 @@ const progressA = {
   quests: { '2026-10-14': { list: [{ id: 'q-cards', done: true, progress: 12, need: 12 }] } },
   combo: 3, bestCombo: 11,
   achievements: { 'a-first': 1789000000000, 'a-ten': 1789100000000 },
-  settings: { goal: 30, reminder: true, reminderTime: '20:30' },
+  settings: { goal: 30, reminder: true, reminderTime: '20:30', sound: false, picked: ['english', 'code'] },
   stats: { totalAnswers: 82, correct: 74, wrong: 8, lessonsDone: 1, perfectLessons: 0, questsDone: 2, mastered: 0 },
   skillsTouched: ['english'],
   /* это поле сервер хранить не должен — проверяем, что он его отбросит */
@@ -90,7 +91,7 @@ const run = async () => {
   check('вернулся пользователь', reg.json?.user?.email === EMAIL)
   check('пароль не утёк', !JSON.stringify(reg.json ?? {}).includes(PASS))
   const token = reg.json?.token
-  if (!token) { console.log('\nдальше идти нельзя — нет токена'); return }
+  if (!token) throw new Error('Регистрация не вернула токен')
 
   console.log('\n══════ 2. ОШИБКИ РЕГИСТРАЦИИ ══════')
   const dup = await call('POST', '/auth/register', {
@@ -157,6 +158,8 @@ const run = async () => {
   check('карточек 2', Object.keys(put1.json?.progress?.cards ?? {}).length === 2)
   check('лишнее поле отброшено', put1.json?.progress?.somethingWeird === undefined)
   check('настройки сохранились', put1.json?.progress?.settings?.goal === 30)
+  check('звук и выбранные навыки сохранились',
+    put1.json?.progress?.settings?.sound === false && put1.json?.progress?.settings?.picked?.join(',') === 'english,code')
   check('achievements на месте', Object.keys(put1.json?.progress?.achievements ?? {}).length === 2)
 
   console.log('\n══════ 7. ЧТЕНИЕ ОБРАТНО ══════')
@@ -268,6 +271,67 @@ const run = async () => {
   check(`слишком большой прогресс (${sizeKb} КБ) → 422`, big.status === 422, `получено ${big.status}`)
   check('текст про размер понятный', /слишком большой/i.test(JSON.stringify(big.json?.errors ?? {})),
     JSON.stringify(big.json?.errors)?.slice(0, 160))
+  const bigMerge = await call('POST', '/skillup/merge', { token, body: { progress: huge } })
+  check('лимит размера действует и на merge', bigMerge.status === 422)
+
+  console.log('\n══════ ВЕРСИЯ И ПАРАЛЛЕЛЬНОЕ СОХРАНЕНИЕ ══════')
+  const beforeRace = await call('GET', '/skillup/progress', { token })
+  const baseRevision = beforeRace.json?.revision
+  const serverDay = new Date().toISOString().slice(0, 10)
+  const futureDay = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10)
+  const snapshots = [1200, 1250].map((xp) => ({
+    ...beforeRace.json?.progress,
+    xp,
+    xpDays: { [serverDay]: 40, [futureDay]: 1000 },
+  }))
+  const writes = await Promise.all(snapshots.map((progress) => call('PUT', '/skillup/progress', {
+    token, body: { progress, base_revision: baseRevision },
+  })))
+  const winner = writes.find((res) => res.status === 200)
+  const stale = writes.find((res) => res.status === 409)
+  check('из двух записей одной версии принята только одна', !!winner && !!stale)
+  check('при конфликте возвращается актуальная версия', stale?.json?.revision === baseRevision + 1)
+
+  const staleMerge = await call('POST', '/skillup/merge', {
+    token, body: { progress: { xp: 9000 }, base_revision: baseRevision },
+  })
+  check('устаревший merge также возвращает 409', staleMerge.status === 409)
+  const afterRace = await call('GET', '/skillup/progress', { token })
+  check('отклонённые правки не изменили прогресс', afterRace.json?.revision === baseRevision + 1
+    && afterRace.json?.progress?.xp === winner?.json?.progress?.xp)
+  const chests = winner?.json?.progress?.chestDays
+  check('пустые словари возвращаются объектами',
+    chests !== null && typeof chests === 'object' && !Array.isArray(chests))
+  const league = await call('GET', '/skillup/league', { token })
+  check('лига учитывает сегодняшние очки, игнорирует будущие', league.status === 200
+    && league.json?.board?.find((entry) => entry.me)?.xp === 40)
+
+  const wallet = await call('PUT', '/skillup/progress', {
+    token, body: {
+      base_revision: afterRace.json?.revision,
+      client_updated_at: '2026-10-18T12:30:00Z',
+      progress: { ...afterRace.json?.progress, gems: 20, hearts: 3, heartsAt: 1792326600000 },
+    },
+  })
+  const oldWallet = await call('POST', '/skillup/merge', {
+    token, body: {
+      base_revision: wallet.json?.revision,
+      client_updated_at: '2026-10-18T11:30:00Z',
+      progress: { ...afterRace.json?.progress, gems: 80, hearts: 5, heartsAt: 0 },
+    },
+  })
+  check('старый снимок не возвращает потраченные гемы и сердечки',
+    oldWallet.status === 200 && oldWallet.json?.progress?.gems === 20
+    && oldWallet.json?.progress?.hearts === 3 && oldWallet.json?.progress?.heartsAt === 1792326600000)
+
+  const newerMistake = await call('POST', '/skillup/merge', {
+    token, body: { base_revision: oldWallet.json?.revision, progress: { cards: {
+      'en-1#0': { ef: 1.8, interval: 0, due: Date.now(), reps: 0, lapses: 5 },
+    } } },
+  })
+  check('новая ошибка с другого устройства возвращает задание в подборку',
+    newerMistake.status === 200 && newerMistake.json?.progress?.cards?.['en-1#0']?.reps === 0
+    && newerMistake.json?.progress?.cards?.['en-1#0']?.lapses === 5)
 
   console.log('\n══════ 13. УДАЛЕНИЕ АККАУНТА ══════')
   /* без confirm: сервер обязан отказать и не удалить ничего */
@@ -309,6 +373,7 @@ const run = async () => {
 
   console.log('\n══════ ИТОГ ══════')
   console.log(`  пройдено: ${pass}, провалено: ${fail}`)
+  if (fail) process.exitCode = 1
   if (problems.length) console.log('  не прошли:', problems.join('; '))
   console.log(`  тестовый пользователь: ${EMAIL} — удалён`)
 }

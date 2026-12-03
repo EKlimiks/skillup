@@ -41,12 +41,6 @@ function blank() {
     bestStreak: 0,
     lastActive: null,
     freezes: 2,
-    /* сердечки как в Duolingo: ошибка — минус одно, восстанавливаются
-       по одному каждые 30 минут до пяти */
-    hearts: 5,
-    heartsAt: 0,
-    /* гемы — внутренняя валюта: верные ответы, уроки, задания.
-       Тратятся в магазине на сердечки и заморозки */
     gems: 0,
     /* опыт по дням — для лиги недели */
     xpDays: {},
@@ -72,7 +66,7 @@ function blank() {
     perfectDays: {},
     touchDays: {},
     achievements: {},
-    settings: { goal: 20, reminder: false, reminderTime: '19:00', sound: true },
+    settings: { goal: 20, reminder: false, reminderTime: '19:00', sound: false },
     stats: {
       totalAnswers: 0, correct: 0, wrong: 0,
       lessonsDone: 0, perfectLessons: 0, questsDone: 0, mastered: 0,
@@ -163,8 +157,7 @@ function addXp(n) {
   const after = levelInfo(S.xp).level;
   if (after > before) {
     toast(`Уровень ${after}!`, 'level');
-    /* праздничная заставка живёт в интерфейсе — вызываем, если он готов */
-    if (typeof celebrate === 'function') celebrate(after);
+    snd.level();
   }
 }
 
@@ -198,7 +191,7 @@ function completeFocus(minutes) {
  *
  * @param {number} q качество ответа: 5 легко, 4 хорошо, 3 сложно, 1 ошибка
  */
-function review(cardId, q) {
+function review(cardId, q, skillId) {
   /* карточка новая — до этого её ещё не проходили */
   const c = S.cards[cardId] || { ef: 2.5, interval: 0, due: 0, reps: 0, lapses: 0 };
   const isNew = !c.reps && !c.lapses;
@@ -225,6 +218,9 @@ function review(cardId, q) {
   S.days[d] = (S.days[d] || 0) + 1;
   if (S.days[d] === 1) S.combo = 0;
   S.lastActive = d;
+  if (!S.skillsTouched.includes(skillId)) S.skillsTouched.push(skillId);
+  const skillsToday = S.touchDays[d] ??= [];
+  if (!skillsToday.includes(skillId)) skillsToday.push(skillId);
   S.stats.totalAnswers++;
   if (q >= 3) {
     S.stats.correct++;
@@ -267,7 +263,7 @@ function pickedSkills() {
 function dueCards() {
   const now = Date.now();
   const out = [];
-  for (const skill of pickedSkills()) {
+  for (const skill of SKILLS) {
     for (const lesson of skill.lessons) {
       /* повторяем только то, что уже открывали */
       if (!S.lessons[lesson.id] && !seenLesson(lesson.id)) continue;
@@ -280,7 +276,7 @@ function dueCards() {
       });
     }
   }
-  return out;
+  return out.sort((a, b) => S.cards[a.id].due - S.cards[b.id].due);
 }
 
 /** Открывал ли пользователь урок (карточки уже заведены). */
@@ -416,13 +412,6 @@ function completeLesson(lessonId, wrong, minutes) {
   if (wrong === 0) S.perfectDays[d] = (S.perfectDays[d] || 0) + 1;
   S.minutes[d] = (S.minutes[d] || 0) + minutes;
 
-  const skill = SKILLS.find((s) => s.lessons.some((l) => l.id === lessonId));
-  if (skill) {
-    if (!S.skillsTouched.includes(skill.id)) S.skillsTouched.push(skill.id);
-    const td = S.touchDays[d] || [];
-    if (!td.includes(skill.id)) { td.push(skill.id); S.touchDays[d] = td; }
-  }
-
   if (first) addXp(40);
   /* опыт за сами ответы начисляется в review() по каждому верному —
      здесь добавляем только бонус за прохождение урока */
@@ -431,41 +420,6 @@ function completeLesson(lessonId, wrong, minutes) {
   checkAchievements();
   refreshQuests();
   save();
-}
-
-/**
- * Сердечки (как в Duolingo).
- *
- * Ошибка отнимает одно сердечко, всего их пять. Каждые 10 минут
- * возвращается одно — поэтому не страшно ошибиться, но бездумно
- * кликать невыгодно. Возврат не происходит мгновенно: так есть стимул
- * отвечать вдумчиво, а не перебирать варианты.
- */
-const HEART_REFILL_MS = 10 * 60000;
-const HEARTS_MAX = 5;
-
-function heartsNow() {
-  if (S.hearts >= HEARTS_MAX) return HEARTS_MAX;
-  if (!S.heartsAt) {
-    S.heartsAt = Date.now();
-    save();
-  }
-  const gained = Math.floor((Date.now() - S.heartsAt) / HEART_REFILL_MS);
-  if (gained > 0) {
-    S.hearts = Math.min(HEARTS_MAX, S.hearts + gained);
-    S.heartsAt = S.hearts >= HEARTS_MAX ? Date.now() : S.heartsAt + gained * HEART_REFILL_MS;
-    save();
-  }
-  return S.hearts;
-}
-
-/** Ошибка отнимает сердечко. Возвращает, сколько осталось. */
-function spendHeart() {
-  const h = heartsNow();
-  S.hearts = Math.max(0, h - 1);
-  if (h === HEARTS_MAX) S.heartsAt = Date.now();
-  save();
-  return S.hearts;
 }
 
 /** Минуты занятий — для задания «Позаниматься N минут». */

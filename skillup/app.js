@@ -8,7 +8,6 @@
 const app = document.getElementById('app');
 let tab = 'today';
 let session = null;      // текущее занятие
-let lessonView = null;   // открытый урок
 let screen = null;       // отдельный экран: 'auth' или null
 
 /* ─────────────── уведомления ─────────────── */
@@ -49,9 +48,10 @@ function screenToday() {
   const done = S.days[today()] || 0;
   const percent = Math.min(100, Math.round((done / goal) * 100));
   const skills = pickedSkills();
-  const nextSkill = skills.find((skill) => nextLesson(skill));
+  const nextSkill = skills.find((skill) => nextLesson(skill)) || SKILLS.find((skill) => nextLesson(skill));
   const next = nextSkill && nextLesson(nextSkill);
-  const hearts = heartsNow();
+  const paused = session?.paused ? session.queue[session.index] : null;
+  const mistakes = reviewMistakes();
   const initial = auth.user?.name?.trim().charAt(0).toUpperCase() || 'У';
   const date = new Intl.DateTimeFormat('ru', { weekday: 'long', day: 'numeric', month: 'long' }).format();
 
@@ -87,13 +87,13 @@ function screenToday() {
     <div class="today-stack">
       <section class="hero" aria-labelledby="hero-title">
         <div class="hero__copy">
-          <p class="hero__eyebrow">${queue ? 'Интервальное повторение' : next ? esc(nextSkill.name) + ' · ' + next.minutes + ' мин' : 'Ваши навыки'}</p>
-          <h2 id="hero-title">${queue ? 'Время повторить' : next ? esc(next.title) : 'Все уроки пройдены'}</h2>
-          <p>${queue
+          <p class="hero__eyebrow">${paused ? 'Занятие на паузе' : queue ? 'Интервальное повторение' : next ? esc(nextSkill.name) + ' · ' + next.minutes + ' мин' : 'Ваши навыки'}</p>
+          <h2 id="hero-title">${paused ? esc(paused.lesson.title) : queue ? 'Время повторить' : next ? esc(next.title) : 'Все уроки пройдены'}</h2>
+          <p>${paused ? 'Продолжите с сохранённого задания.' : queue
             ? `На сегодня: ${queue} ${plural(queue, 'карточка', 'карточки', 'карточек')}.`
             : next ? esc(nextSkill.about) : 'Откройте каталог, чтобы вернуться к знакомой теме.'}</p>
           <button class="btn btn--primary" id="start" ${!queue && next ? `data-next-lesson="${next.id}"` : ''}>
-            ${queue ? 'Повторить карточки' : next ? 'Открыть урок' : 'К списку навыков'} <span aria-hidden="true">↗</span>
+            ${paused ? 'Продолжить занятие' : queue ? 'Начать повторение' : next ? 'Начать урок' : 'К списку навыков'} <span aria-hidden="true">↗</span>
           </button>
         </div>
         <div class="hero__level">
@@ -104,6 +104,7 @@ function screenToday() {
         </div>
       </section>
 
+      ${mistakes.length ? mistakePanel(mistakes) : ''}
       <section aria-labelledby="skills-today-title">
         <h2 class="sect" id="skills-today-title">Мои навыки</h2>
         <div class="skills-mini">
@@ -146,7 +147,6 @@ function screenToday() {
             <span class="muted-note">${percent >= 100 ? 'На сегодня достаточно' : 'До дневной цели'}</span>
           </div>
         </div>
-        <div class="daily-card__hearts"><span>Сердечки</span><b>${hearts} / ${HEARTS_MAX} <span aria-hidden="true">♥</span></b></div>
       </section>
 
       <section aria-labelledby="quests-title">
@@ -430,7 +430,7 @@ function screenMe() {
       <input type="checkbox" id="remind" ${S.settings.reminder ? 'checked' : ''}>
     </label>
     <label class="row">
-      <span>Звуки и вибрация</span>
+      <span>Короткие сигналы при ответе и вибрация</span>
       <input type="checkbox" id="sound" ${S.settings.sound !== false ? 'checked' : ''}>
     </label>
     <button class="btn btn--quiet" id="redo-onboard">Пройти знакомство заново</button>
@@ -452,21 +452,6 @@ function screenMe() {
     </p>
   </div>
 
-  <h2 class="sect">Магазин</h2>
-  <div class="card card--pad">
-    <p class="muted-note" style="margin:0 0 12px">У вас 💎 <b style="color:var(--text)">${S.gems || 0}</b>. Гемы даются за верные ответы, уроки, задания и фокус.</p>
-    <div class="shop">
-      <div class="shop__i">
-        <div class="shop__ico">❤️</div>
-        <div class="shop__body">
-          <b>Восстановить сердечки</b>
-          <i>Сразу 5 из 5</i>
-        </div>
-        <button class="shop__buy" id="buy-hearts" ${heartsNow() >= 5 ? 'disabled' : ''}>30 💎</button>
-      </div>
-    </div>
-  </div>
-
   <h2 class="sect">Лига недели</h2>
   <div class="card card--pad">
     <p class="muted-note" style="margin:0 0 12px">Соревнование по опыту за неделю. Нужен аккаунт — таблица считается на сервере между всеми игроками.</p>
@@ -485,276 +470,17 @@ function screenMe() {
 
 /* ─────────────── занятие карточками ─────────────── */
 
-function startSession(nextId) {
-  /* Практика — только карточки, у которых подошёл срок повторения.
-     Новые карточки изучаются в уроках, а не «в лоб». */
-  const due = dueCards();
-  if (!due.length) {
-    tab = 'skills';
-    if (nextId) lessonView = { id: nextId, reading: false };
-    render();
-    return;
-  }
-  session = { queue: due, index: 0, revealed: false, correct: 0, wrong: 0, gems: 0, startedAt: Date.now() };
-  render();
-}
-
-/* Сохраняем знаки, влияющие на смысл числа, кода или сокращения. */
-const normAns = (s) => String(s ?? '').normalize('NFKC').toLowerCase()
-  .replace(/ё/g, 'е').replace(/[‘’]/g, "'").replace(/[‐‑–—−]/g, '-')
-  .trim().replace(/[.!?…]+$/u, '').replace(/\s*([,\[\]])\s*/g, '$1')
-  .replace(/\s+/g, ' ');
-
-function checkAnswer(given, accept) {
-  const answer = normAns(given);
-  return !!answer && accept.some((variant) => normAns(variant) === answer);
-}
-
-/** Оценка ответа любого типа: верно → q=4, ошибка → q=1 и минус сердечко. */
-function gradeAnswer(ok, picked) {
-  if (session.answer) return;
-  const item = session.queue[session.index];
-  const fresh = !S.cards[item.id];
-  if (ok) {
-    session.correct++;
-    if (fresh) session.gems = (session.gems || 0) + 1;
-  } else {
-    session.wrong++;
-    spendHeart();
-  }
-  review(item.id, ok ? 4 : 1);
-  session.answer = { ok, picked };
-  if (!ok) session.queue.push(item);   // ошибся — карточка вернётся в конце занятия
-  /* отклик: звук и лёгкая вибрация на ошибке (Android) */
-  if (ok) snd.ok(); else { snd.bad(); try { if (S.settings.sound) navigator.vibrate?.(60); } catch (e) {} }
-  /* сердечки кончились — занятие на паузе с экраном восстановления */
-  if (S.hearts <= 0) screen = 'nohearts';
-  render();
-  document.querySelector('#next, #hearts-continue, #hearts-quit')?.focus({ preventScroll: true });
-}
-
-/** Плашка результата с правильным ответом и объяснением. */
-function feedbackHtml(ok, card) {
-  const right = card.options ? esc(card.options[card.a]) : (card.a != null ? esc(card.a) : '');
-  const sound = canSpeakAnswer(card)
-    ? ' <button class="speak" id="speak" aria-label="Произнести ответ">🔊</button>' : '';
-  return `<div class="fb ${ok ? 'fb--ok' : 'fb--bad'}" role="status">
-    <b>${ok ? 'Верно!' : 'Неверно'}</b>
-    ${!ok && card.type === 'type' ? `<span class="fb__ex">Ваш ответ: ${esc(session.answer.picked)}</span>` : ''}
-    ${!ok && right ? ` — правильный ответ: <b>${right}</b>${sound}` : (ok && sound ? sound : '')}
-    ${card.explain ? `<span class="fb__ex">${esc(card.explain)}</span>` : ''}
-  </div>
-  <button class="btn btn--primary" id="next">Продолжить</button>`;
-}
-
-/** Содержимое карточки зависит от типа вопроса. */
-function sessionBody(item) {
-  const card = item.card || {};
-  const type = card.type || 'flip';
-  const ans = session.answer || null;
-
-  if (type === 'choice') {
-    /* варианты перемешиваются, но порядок запоминается: при повторной
-       отрисовке этой же карточки (плашка результата) кнопки не прыгают */
-    const key = item.id + '#' + session.index;
-    if (!session.optMap || session.optMap.key !== key) {
-      const order = (card.options || []).map((_, i) => i);
-      for (let i = order.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [order[i], order[j]] = [order[j], order[i]];
-      }
-      session.optMap = { key, order };
-    }
-    const opts = session.optMap.order.map((origI) => {
-      const o = card.options[origI];
-      let cls = 'choice__b';
-      if (ans) {
-        if (origI === card.a) cls += ' is-right';
-        else if (origI === ans.picked) cls += ' is-wrong';
-        else cls += ' is-dim';
-      }
-      return `<button class="${cls}" data-opt="${origI}" ${ans ? 'disabled' : ''}>${esc(o)}</button>`;
-    }).join('');
-    return `<h1 class="flip__q" tabindex="-1">${esc(card.q)}</h1>
-      <div class="choice">${opts}</div>
-      ${ans ? feedbackHtml(ans.ok, card) : ''}`;
-  }
-
-  if (type === 'type') {
-    return `<h1 class="flip__q" tabindex="-1">${esc(card.q)}</h1>
-      ${ans ? '' : `
-        <form id="answer-form">
-          <label for="ans-in" class="field-label">Ваш ответ</label>
-          <input class="ans-input" id="ans-in" type="text" autocomplete="off"
-            autocapitalize="off" spellcheck="false" placeholder="Введите ответ" required>
-          <button class="btn btn--primary" id="check">Проверить</button>
-        </form>`}
-      ${ans ? feedbackHtml(ans.ok, card) : ''}`;
-  }
-
-  if (type === 'build') {
-    /* плитки-слова как в Duolingo: собираем фразу постукиванием.
-       Порядок плиток перемешивается и запоминается, чтобы при
-       перерисовке карточки они не прыгали. */
-    const key = item.id + '#' + session.index;
-    if (!session.build || session.build.key !== key) {
-      const order = (card.parts || []).map((_, i) => i);
-      for (let i = order.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [order[i], order[j]] = [order[j], order[i]];
-      }
-      session.build = { key, order, chosen: [] };
-    }
-    const chosen = session.build.chosen;
-    const answerRow = chosen
-      .map((origI) => `<button class="tile tile--in" data-back="${origI}" ${ans ? 'disabled' : ''}>${esc(card.parts[origI])}</button>`).join('');
-    const pool = session.build.order
-      .filter((origI) => !chosen.includes(origI))
-      .map((origI) => `<button class="tile" data-pool="${origI}">${esc(card.parts[origI])}</button>`).join('');
-    return `<h1 class="flip__q" tabindex="-1">${esc(card.q)}</h1>
-      <div class="tiles">
-        <div class="tiles__row" aria-label="Ваш ответ">${answerRow || '<span class="tiles__empty">Выберите слова в нужном порядке</span>'}</div>
-        ${pool && !ans ? `<div class="tiles__row tiles__pool" aria-label="Доступные слова">${pool}</div>` : ''}
-      </div>
-      ${ans ? '' : `<button class="btn btn--primary" id="check-build" ${chosen.length === card.parts.length ? '' : 'disabled'}>Проверить</button>`}
-      ${ans ? feedbackHtml(ans.ok, card) : ''}`;
-  }
-
-  /* flip — честная самопроверка */
-  return `<h1 class="flip__q" tabindex="-1">${esc(card.q)}</h1>
-    ${session.revealed
-      ? `<div class="flip__a" tabindex="-1">${esc(card.a)}${canSpeakAnswer(card) ? ' <button class="speak" id="speak" aria-label="Произнести ответ">🔊</button>' : ''}</div>
-         <div class="flip__hint">${esc(card.hint || '')}</div>`
-      : `<button class="btn btn--primary" id="reveal">Показать ответ</button>`}`;
-}
-
-function screenSession() {
-  const item = session.queue[session.index];
-  if (!item) return sessionDone();
-
-  const pct = Math.round((session.index / session.queue.length) * 100);
-  const st = S.cards[item.id];
-  const isNew = !st;
-  const type = (item.card && item.card.type) || 'flip';
-  const typeLabel = type === 'choice' ? 'выбор' : type === 'type' ? 'ввод'
-    : type === 'build' ? 'собери фразу' : 'самопроверка';
-
-  return `<div class="sess">
-    <div class="sess__top">
-      <button class="icon" id="quit" aria-label="Выйти из занятия">✕</button>
-      <div class="sess__bar" role="progressbar" aria-label="Прогресс занятия" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div>
-      <div class="sess__count"><span class="hearts" aria-label="Сердечки: ${heartsNow()}">♥ ${heartsNow()}</span> <span>${session.index + 1} / ${session.queue.length}</span></div>
-    </div>
-
-    <div class="sess__skill">
-      ${item.skill.icon} ${esc(item.skill.name)} · ${esc(item.lesson.title)}
-      ${isNew ? '<span class="tag">новая</span>' : ''}
-      <span class="tag">${typeLabel}</span>
-    </div>
-
-    <div class="flip ${type === 'flip' && session.revealed ? 'is-open' : ''}" id="flip">
-      ${sessionBody(item)}
-    </div>
-
-    ${type === 'flip' && session.revealed ? `
-      <div class="rate">
-        <div class="rate__label">Насколько легко вспомнилось?</div>
-        <div class="rate__row">
-          <button class="rate__b rate__b--bad" data-q="1">Забыл</button>
-          <button class="rate__b rate__b--hard" data-q="3">Сложно</button>
-          <button class="rate__b rate__b--good" data-q="4">Хорошо</button>
-          <button class="rate__b rate__b--easy" data-q="5">Легко</button>
-        </div>
-      </div>` : ''}
-  </div>`;
-}
-
-function finishSession() {
-  if (session.finished) return;
-  const minutes = Math.max(1, Math.round((Date.now() - session.startedAt) / 60000));
-  const lessonId = session.isLesson ? session.queue[0].lesson.id : null;
-  const first = lessonId && !S.lessons[lessonId];
-  if (lessonId) completeLesson(lessonId, session.wrong, minutes);
-  else addMinutes(minutes);
-  session.finished = { minutes, xp: session.correct * 5 + (first ? 40 : 0),
-    gems: (session.gems || 0) + (first ? 10 : 0) };
-}
-
-function advanceSession() {
-  session.index++;
-  session.revealed = false;
-  session.answer = null;
-  render();
-  document.querySelector('.flip__q, #done, #hearts-quit')?.focus({ preventScroll: true });
-}
-
-function sessionDone() {
-  finishSession();
-  const { minutes, xp, gems } = session.finished;
-  const cards = new Set(session.queue.map((item) => item.id)).size;
-  const total = session.correct + session.wrong;
-  const acc = total ? Math.round((session.correct / total) * 100) : 0;
-  return `<div class="done">
-    <div class="done__ico">🎉</div>
-    <h1 class="h1">Занятие завершено</h1>
-    <p class="lead">${cards} ${plural(cards, 'карточка', 'карточки', 'карточек')} · ${minutes} мин</p>
-    <div class="grid3">
-      ${statCard(session.correct, 'верно')}
-      ${statCard(session.wrong, 'ошибок')}
-      ${statCard(acc + '%', 'точность')}
-    </div>
-    <div class="done__gain">+${xp} XP${gems ? ` · +${gems} 💎` : ''}</div>
-    <button class="btn btn--primary" id="done">Продолжить</button>
-  </div>`;
-}
-
-/* Пауза, когда кончились сердечки. Занятие не теряется:
-   после восстановления продолжаем с той же карточки. */
-function screenNoHearts() {
-  const canBuy = (S.gems || 0) >= 30;
-  const ready = heartsNow() > 0;
-  const minutes = HEART_REFILL_MS / 60000;
-  return `<div class="done">
-    <div class="done__ico">💔</div>
-    <h1 class="h1">${ready ? 'Можно продолжить' : 'Сердечки закончились'}</h1>
-    <p class="lead">${ready ? 'Сердечко восстановилось. Продолжите с той же карточки.' : `Одно сердечко восстанавливается за ${minutes} минут. Занятие поставлено на паузу.`}</p>
-    ${ready ? '<button class="btn btn--primary" id="hearts-continue">Продолжить занятие</button>'
-      : canBuy ? '<button class="btn btn--primary" id="hearts-buy">Восстановить за 30 💎</button>' : ''}
-    <button class="btn btn--quiet" id="hearts-quit">Завершить занятие</button>
-  </div>`;
-}
-
-/* ─────────────── урок ─────────────── */
-
-function screenLesson() {
-  const skill = SKILLS.find((s) => s.lessons.some((l) => l.id === lessonView.id));
-  const lesson = skill.lessons.find((l) => l.id === lessonView.id);
-  const done = !!S.lessons[lesson.id];
-
-  if (!lessonView.reading) {
-    return `<div class="lesson-view">
-      <button class="icon back" id="back" aria-label="Назад">‹</button>
-      <div class="sess__skill">${skill.icon} ${esc(skill.name)}</div>
-      <h1 class="h1">${esc(lesson.title)}</h1>
-      <div class="lead">${lesson.minutes} мин · ${lesson.cards.length} ${plural(lesson.cards.length, 'карточка', 'карточки', 'карточек')}</div>
-      <div class="card card--pad theory">${lesson.theory.split('\n').map((part) => `<p>${esc(part)}</p>`).join('')}</div>
-      <button class="btn btn--primary" id="begin">${done ? 'Повторить карточки' : 'Перейти к карточкам'}</button>
-    </div>`;
-  }
-  return screenSession();
-}
-
 /* ─────────────── отрисовка ─────────────── */
 
 function render() {
   const nav = document.querySelector('.nav');
   const accessible = S.settings.onboarded && loggedIn() && screen !== 'auth';
-  const immersive = !!(session || lessonView);
+  const studying = session && !session.paused;
+  const immersive = !!studying;
   nav.hidden = !accessible || immersive;
   const page = !accessible ? 'welcome' : immersive ? 'study' : screen || tab;
-  if (document.body.dataset.page !== page || lessonView && !lessonView.reading) window.scrollTo(0, 0);
+  if (document.body.dataset.page !== page) window.scrollTo(0, 0);
   document.body.dataset.page = page;
-  if (session && session.index < session.queue.length && !heartsNow()) screen = 'nohearts';
 
   /* знакомство показывается до всего остального и без нижнего меню,
      чтобы не отвлекать */
@@ -774,10 +500,7 @@ function render() {
     return;
   }
 
-  if (screen === 'nohearts') {
-    app.innerHTML = screenNoHearts();
-    bind();
-  } else if (screen === 'league') {
+  if (screen === 'league') {
     app.innerHTML = screenLeague();
     bind();
   } else if (screen === 'focus') {
@@ -786,11 +509,8 @@ function render() {
   } else if (screen === 'auth') {
     app.innerHTML = screenAuth();
     bindAuth();
-  } else if (lessonView) {
-    app.innerHTML = screenLesson();
-    bind();
-  } else if (session) {
-    app.innerHTML = session.index >= session.queue.length ? sessionDone() : screenSession();
+  } else if (studying) {
+    app.innerHTML = screenSession();
     bind();
   } else {
     app.innerHTML = tab === 'today' ? screenToday()
@@ -845,121 +565,11 @@ function bind() {
       /* уроки открываются по очереди: заблокированные не открываем,
          даже если клик пришёл программно */
       if (b.disabled) return;
-      lessonView = { id: b.dataset.lesson, reading: false };
-      render();
+      beginLesson(b.dataset.lesson);
     });
   });
 
-  on('#begin', 'click', () => {
-    const skill = SKILLS.find((s) => s.lessons.some((l) => l.id === lessonView.id));
-    const lesson = skill.lessons.find((l) => l.id === lessonView.id);
-    const queue = lesson.cards.map((card, i) => ({
-      id: `${lesson.id}#${i}`, card, lesson, skill,
-    }));
-    session = { queue, index: 0, revealed: false, correct: 0, wrong: 0, gems: 0, startedAt: Date.now(), isLesson: true };
-    lessonView.reading = true;
-    render();
-  });
-
-  on('#back', 'click', () => { lessonView = null; render(); });
-
-  on('#reveal', 'click', () => {
-    session.revealed = true;
-    render();
-    document.querySelector('.flip__a')?.focus();
-  });
-
-  /* выбор варианта — оценка автоматическая */
-  document.querySelectorAll('[data-opt]').forEach((b) => {
-    b.addEventListener('click', () => {
-      gradeAnswer(Number(b.dataset.opt) === session.queue[session.index].card.a, Number(b.dataset.opt));
-    });
-  });
-
-  /* ввод ответа — сверяем с допустимыми формулировками */
-  on('#answer-form', 'submit', (e) => {
-    e.preventDefault();
-    const item = session.queue[session.index];
-    const given = (document.getElementById('ans-in') || {}).value || '';
-    if (!given.trim()) return;
-    gradeAnswer(checkAnswer(given, item.card.accept || []), given);
-  });
-
-  /* плитки-слова: в ответ и обратно */
-  document.querySelectorAll('[data-pool]').forEach((b) => {
-    b.addEventListener('click', () => {
-      if (!session.build) return;
-      session.build.chosen.push(Number(b.dataset.pool));
-      render();
-      document.querySelector('[data-pool], #check-build')?.focus();
-    });
-  });
-  document.querySelectorAll('[data-back]').forEach((b) => {
-    b.addEventListener('click', () => {
-      if (!session.build) return;
-      const i = Number(b.dataset.back);
-      const idx = session.build.chosen.lastIndexOf(i);
-      if (idx >= 0) session.build.chosen.splice(idx, 1);
-      render();
-      document.querySelector(`[data-pool="${i}"]`)?.focus();
-    });
-  });
-  on('#check-build', 'click', () => {
-    const item = session.queue[session.index];
-    if (session.build?.chosen.length !== item.card.parts.length) return;
-    const joined = session.build.chosen.map((i) => item.card.parts[i]).join(' ');
-    gradeAnswer(checkAnswer(joined, [item.card.a, ...(item.card.accept || [])]), joined);
-  });
-
-  /* дальше — к следующей карточке */
-  on('#next', 'click', advanceSession);
-
-  /* сердечки кончились: восстановить за гемы или завершить */
-  on('#hearts-continue', 'click', () => {
-    if (!heartsNow()) return;
-    screen = null;
-    render();
-    document.querySelector('#next, .flip__q')?.focus();
-  });
-  on('#hearts-buy', 'click', () => {
-    if ((S.gems || 0) < 30) { toast('Не хватает гемов', 'info'); return; }
-    S.gems -= 30;
-    S.hearts = HEARTS_MAX;
-    S.heartsAt = Date.now();
-    save();
-    screen = null;
-    render();
-    toast('Сердечки восстановлены — продолжаем!', 'quest');
-  });
-  on('#hearts-quit', 'click', () => {
-    session = null;
-    lessonView = null;
-    screen = null;
-    tab = 'today';
-    render();
-  });
-
-  on('#quit', 'click', () => { session = null; lessonView = null; render(); });
-
-  on('#done', 'click', () => {
-    lessonView = null;
-    session = null;
-    render();
-  });
-
-  document.querySelectorAll('[data-q]').forEach((b) => {
-    b.addEventListener('click', () => {
-      const q = Number(b.dataset.q);
-      const item = session.queue[session.index];
-      const fresh = !S.cards[item.id];
-      if (q >= 3) { session.correct++; if (fresh) session.gems = (session.gems || 0) + 1; snd.ok(); }
-      else { session.wrong++; spendHeart(); snd.bad(); try { if (S.settings.sound) navigator.vibrate?.(60); } catch (e) {} }
-      review(item.id, q);
-      /* ошибся — вернуть карточку в конец очереди этого занятия */
-      if (q < 3) session.queue.push(item);
-      advanceSession();
-    });
-  });
+  bindStudy(on);
 
   on('#goal', 'input', (e) => {
     S.settings.goal = Number(e.target.value);
@@ -967,10 +577,20 @@ function bind() {
     save();
   });
 
-  on('#remind', 'change', (e) => {
-    S.settings.reminder = e.target.checked;
-    save();
-    if (e.target.checked) askNotify();
+  on('#remind', 'change', async (event) => {
+    const checkbox = event.currentTarget;
+    const state = S;
+    checkbox.disabled = true;
+    try {
+      const enabled = checkbox.checked && await askNotify();
+      if (S === state && loggedIn()) {
+        S.settings.reminder = enabled;
+        checkbox.checked = enabled;
+        save();
+      }
+    } finally {
+      checkbox.disabled = false;
+    }
   });
 
   on('#sound', 'change', (e) => { S.settings.sound = e.target.checked; save(); });
@@ -980,37 +600,42 @@ function bind() {
     const f = document.getElementById('import-file');
     if (f) f.click();
   });
-  on('#import-file', 'change', (e) => {
+  on('#import-file', 'change', async (e) => {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
-    const rd = new FileReader();
-    rd.onload = () => {
-      try {
-        const p = JSON.parse(rd.result);
-        if (!validProgressFile(p)) throw new Error('Формат файла');
-        applyProgress(p);
-        if (p.wrongDays) S.wrongDays = p.wrongDays;
-        if (isCount(p.lateSessions)) S.lateSessions = p.lateSessions;
-        if (isCount(p.earlySessions)) S.earlySessions = p.earlySessions;
-        save();
-        render();
-        toast('Прогресс загружен', 'quest');
-      } catch (err) {
-        toast('Файл не похож на прогресс SkillUp', 'info');
-      }
-    };
-    rd.readAsText(file);
+    e.target.value = '';
+    const token = auth?.token;
+    try {
+      const progress = JSON.parse(await file.text());
+      if (token !== auth?.token) return;
+      if (!validProgressFile(progress)) throw new Error('Формат файла');
+      if (S.xp && !confirm('Заменить текущий прогресс данными из файла?')) return;
+      applyProgress(progress);
+      if (progress.wrongDays) S.wrongDays = progress.wrongDays;
+      if (isCount(progress.lateSessions)) S.lateSessions = progress.lateSessions;
+      if (isCount(progress.earlySessions)) S.earlySessions = progress.earlySessions;
+      session = null;
+      save();
+      render();
+      toast('Прогресс загружен', 'quest');
+    } catch {
+      toast('Файл не похож на прогресс SkillUp', 'info');
+    }
   });
 
   on('#reset', 'click', async () => {
     if (!isOnline()) { toast('Подключитесь к сети, чтобы сбросить прогресс в аккаунте', 'info'); return; }
-    if (confirm('Сбросить прогресс на устройстве и в аккаунте? Это нельзя отменить.')) {
-      const before = await syncNow();
-      if (!before.ok) { toast(before.error || 'Дождитесь окончания синхронизации', 'info'); return; }
-      resetLocalProgress();
-      const result = await syncNow();
+    if (!confirm('Сбросить прогресс на устройстве и в аккаунте? Это нельзя отменить.')) return;
+    const nav = document.querySelector('.nav');
+    app.inert = nav.inert = true;
+    try {
+      const result = await resetSyncedProgress();
+      if (result.ok) focusState.running = false;
+      toast(result.ok ? 'Прогресс сброшен' : result.error || 'Дождитесь окончания синхронизации',
+        result.ok ? 'quest' : 'info');
       render();
-      toast(result.error || 'Прогресс сброшен', 'info');
+    } finally {
+      app.inert = nav.inert = false;
     }
   });
 
@@ -1104,32 +729,13 @@ function bind() {
     render();
   });
 
-  /* ── лига и магазин ── */
+  /* ── лига ── */
   on('#to-league', 'click', () => {
-    screen = 'league';
-    leagueData = null;
-    render();
-    loadLeague();
+    screen = 'league'; loadLeague();
   });
-  on('#league-refresh', 'click', () => {
-    leagueData = null;
-    render();
-    loadLeague();
-  });
-  on('#buy-hearts', 'click', () => {
-    if ((S.gems || 0) < 30) { toast('Не хватает гемов', 'info'); return; }
-    S.gems -= 30;
-    S.hearts = HEARTS_MAX;
-    S.heartsAt = Date.now();
-    save();
-    render();
-    toast('Сердечки восстановлены!', 'quest');
-  });
-
-  /* озвучка фразы */
-  on('#speak', 'click', () => {
-    const item = session.queue[session.index];
-    if (item && typeof item.card.a === 'string') speak(item.card.a);
+  on('#league-refresh', 'click', loadLeague);
+  on('#back-league', 'click', () => {
+    screen = null; tab = 'me'; render();
   });
 
   /* Выгрузка прогресса файлом: если человек захочет перенести его
@@ -1154,11 +760,16 @@ function bind() {
 async function askNotify() {
   if (!('Notification' in window)) {
     toast('Уведомления не поддерживаются', 'info');
-    return;
+    return false;
   }
-  const p = await Notification.requestPermission();
-  if (p === 'granted') toast('Напоминание включено', 'quest');
-  else toast('Разрешение не выдано', 'info');
+  try {
+    if (await Notification.requestPermission() === 'granted') {
+      toast('Напоминание включено', 'quest');
+      return true;
+    }
+  } catch {}
+  toast('Браузер не разрешил уведомления', 'info');
+  return false;
 }
 
 /** Проверяем раз в минуту: если время подошло и сегодня не занимались — напоминаем. */
@@ -1168,7 +779,7 @@ setInterval(async () => {
   const hhmm = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
   if (hhmm !== S.settings.reminderTime) return;
   if (S.lastActive === today()) return;
-  const key = 'skillup.notified.' + today();
+  const key = 'skillup.notified.' + S.owner + '.' + today();
   try {
     if (localStorage.getItem(key)) return;
     const options = { body: 'Пора позаниматься', icon: 'icon-192.png' };
@@ -1218,7 +829,7 @@ function screenFocus() {
   const total = m * 60;
   const percent = Math.min(100, Math.round(((total - left) / total) * 100));
 
-  return `<button class="icon back" id="back-today">‹</button>
+  return `<button class="icon back" id="back-today" aria-label="На главную">‹</button>
   <h1 class="h1">Режим фокусировки</h1>
   <p class="lead">${m} минут на одну задачу. За завершение — ${m * 4} XP и 5 гемов.</p>
 
@@ -1231,7 +842,7 @@ function screenFocus() {
   </div>
 
   <div class="focus__pick">
-    ${[5, 15, 25, 45].map((v) => `<button class="focus__p ${m === v ? 'is-on' : ''}" data-min="${v}">${v} мин</button>`).join('')}
+    ${[5, 15, 25, 45].map((v) => `<button class="focus__p ${m === v ? 'is-on' : ''}" data-min="${v}" aria-pressed="${m === v}" ${focusState.running ? 'disabled' : ''}>${v} мин</button>`).join('')}
   </div>
 
   <button class="btn btn--primary" id="focus-go">${focusState.running ? 'Пауза' : left === 0 ? 'Начать заново' : left < total ? 'Продолжить' : 'Начать'}</button>
@@ -1269,37 +880,6 @@ const snd = {
   level: () => [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => beep(f, 0.22), i * 110)),
 };
 
-/* ─────────────── празднование уровня ─────────────── */
-
-function celebrate(level) {
-  const el = document.createElement('div');
-  el.className = 'celebrate';
-  el.innerHTML = `<div class="celebrate__card">
-    <div class="celebrate__stars">✨</div>
-    <b>Уровень ${level}!</b>
-    <span>Растёте на глазах</span>
-  </div>`;
-  document.body.appendChild(el);
-  setTimeout(() => el.classList.add('out'), 1800);
-  setTimeout(() => el.remove(), 2500);
-  snd.level();
-}
-
-/* ─────────────── сессия переживает перезагрузку ─────────────── */
-
-function persistSession() {
-  try {
-    if (session) {
-      const saved = { ...session, queue: session.queue.map((item) => item.id) };
-      localStorage.setItem('skillup.session', JSON.stringify({ session: saved, lessonView, tab, screen, mapSkill, owner: S.owner }));
-    } else {
-      localStorage.removeItem('skillup.session');
-    }
-  } catch (e) {
-    /* приватный режим — просто не сохраняем сессию */
-  }
-}
-
 /* ─────────────── итоги прошлой недели ─────────────── */
 
 function lastWeekSummary() {
@@ -1325,23 +905,18 @@ function lastWeekSummary() {
   /* ─────────────── лига недели ─────────────── */
 
 let leagueData = null;
+let leagueRequest = 0;
 
 function screenLeague() {
-  const isLogged = loggedIn();
-  return `<button class="icon back" id="back-today">‹</button>
+  return `<button class="icon back" id="back-league" aria-label="В профиль">‹</button>
   <h1 class="h1">Лига недели</h1>
-  <p class="lead">Кто набрал больше опыта за эту неделю — считается с понедельника.</p>
-  ${!isLogged
-    ? `<div class="card card--pad">
-        <p class="muted-note" style="margin:0 0 14px">Лига сравнивает игроков по аккаунтам — войдите, чтобы участвовать. Прогресс при этом останется в телефоне.</p>
-        <button class="btn btn--primary" id="to-auth">Войти или создать аккаунт</button>
-      </div>`
-    : leagueData === null
-      ? `<div class="card card--pad"><p class="muted-note" style="margin:0">Загружаем таблицу…</p></div>`
-      : leagueData.error
-        ? `<div class="card card--pad"><p class="muted-note" style="margin:0">Не удалось загрузить лигу: ${esc(leagueData.error)}</p></div>`
-        : leagueRows()}
-  ${isLogged ? `<button class="btn btn--quiet" id="league-refresh">Обновить</button>` : ''}`;
+  <p class="lead">Места в таблице определяет опыт, набранный с понедельника.</p>
+  ${leagueData === null
+    ? '<div class="card card--pad" role="status">Загружаем таблицу…</div>'
+    : leagueData.error
+      ? `<div class="card card--pad" role="status">${esc(leagueData.error)}</div>`
+      : leagueRows()}
+  <button class="btn btn--quiet" id="league-refresh" ${leagueData === null ? 'disabled' : ''}>Обновить</button>`;
 }
 
 function leagueRows() {
@@ -1363,66 +938,34 @@ function leagueRows() {
 }
 
 async function loadLeague() {
+  const request = ++leagueRequest;
+  const token = auth?.token;
+  leagueData = null;
+  render();
+  let result;
   try {
-    leagueData = await req('/skillup/league');
+    result = await req('/skillup/league');
   } catch (e) {
-    leagueData = { error: e.message };
+    result = { error: e.message };
   }
-  if (screen === 'league') render();
-}
-
-/* ─────────────── озвучка ─────────────── */
-
-function speak(text, lang) {
-  try {
-    if (!('speechSynthesis' in window)) return;
-    window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = lang || (/[A-Za-z]{3,}/.test(text) ? 'en-US' : 'ru-RU');
-    u.rate = 0.88;
-    window.speechSynthesis.speak(u);
-  } catch (e) {
-    /* без синтеза речи приложение работает как раньше */
+  if (request !== leagueRequest || screen !== 'league') return;
+  if (auth?.token === token) {
+    leagueData = result;
+    render();
+  } else if (!loggedIn()) {
+    screen = null;
+    render();
   }
-}
-
-function canSpeakAnswer(card) {
-  return session.queue[session.index].skill.id === 'english' &&
-    typeof card.a === 'string' && /[a-z]/i.test(card.a) && !/[а-яё]/i.test(card.a);
 }
 
 /* ─────────────── запуск ─────────────── */
 
-/* Сессия, прерванная перезагрузкой, восстанавливается */
-try {
-  if (loggedIn() && !S.owner) {
+if (loggedIn()) {
+  if (!S.owner) {
     S.owner = accountId(auth.user);
     save(S.xp > 0);
   }
-  const saved = JSON.parse(localStorage.getItem('skillup.session') || 'null');
-  if (loggedIn() && saved?.session && (!saved.owner || saved.owner === S.owner)) {
-    const cards = new Map(SKILLS.flatMap((skill) => skill.lessons.flatMap((lesson) =>
-      lesson.cards.map((card, index) => {
-        const id = `${lesson.id}#${index}`;
-        return [id, { id, card, lesson, skill }];
-      }))));
-    const queue = saved.session.queue.map((item) => cards.get(typeof item === 'string' ? item : item.id));
-    if (queue.length && queue.every(Boolean) && saved.session.index >= 0 && saved.session.index <= queue.length) {
-      session = { ...saved.session, queue };
-      if (typeof saved.session.queue[0] !== 'string') {
-        session.optMap = null;
-        session.build = null;
-        if (session.answer && typeof session.answer.picked === 'number') session.answer.picked = null;
-      }
-      lessonView = saved.lessonView || null;
-      tab = saved.tab || tab;
-      mapSkill = saved.mapSkill || null;
-      screen = saved.screen || null;
-    }
-  }
-  localStorage.removeItem('skillup.session');
-} catch (e) {
-  /* повреждённая сессия — начинаем заново */
+  if (S.owner === accountId(auth.user)) restoreSession(true);
 }
 
 document.querySelector('.nav').addEventListener('click', (event) => {
@@ -1436,14 +979,11 @@ document.querySelector('.nav').addEventListener('click', (event) => {
   heading?.focus({ preventScroll: true });
 });
 window.addEventListener('resize', drawMapLines);
-setInterval(() => {
-  if (screen === 'nohearts' && heartsNow() && !document.querySelector('#hearts-continue')) render();
-}, 1000);
 
 render();
 if (loggedIn()) {
   if (isOnline()) syncNow().then((result) => {
-    if (result.ok && !session && !lessonView && !screen && tab === 'today') render();
+    if (result.ok && (!session || session.paused) && !screen && tab === 'today') render();
   });
   else setSyncState('offline');
 }

@@ -5,7 +5,7 @@ const AUTH_KEY = 'skillup.auth';
 const PROGRESS_MAPS = ['cards', 'lessons', 'days', 'quests', 'achievements',
   'xpDays', 'minutes', 'perfectDays', 'touchDays', 'chestDays'];
 const PROGRESS_NUMBERS = ['xp', 'streak', 'bestStreak', 'freezes', 'gems',
-  'hearts', 'heartsAt', 'combo', 'bestCombo'];
+  'combo', 'bestCombo'];
 const isCount = (value) => Number.isSafeInteger(value) && value >= 0;
 const isRecord = (value) => value && typeof value === 'object' && !Array.isArray(value);
 const isDay = (value) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
@@ -82,9 +82,8 @@ function signIn(data) {
       goal: S.owner ? S.settings.goal : settings.goal };
     S.owner = owner;
     session = null;
-    lessonView = null;
     focusState.running = false;
-    persistSession();
+    restoreSession();
   }
   setAuth({ token: data.token, user: data.user });
   save(false);
@@ -121,15 +120,17 @@ async function apiLogout() {
 async function apiDeleteAccount() {
   await req('/skillup/account', { method: 'DELETE', body: { confirm: true } });
   clearTimeout(pushTimer);
+  session = null;
+  persistSession();
   try { localStorage.removeItem('skillup.account.' + S.owner); } catch {}
   setAuth(null);
   resetLocalProgress();
 }
 
-function progressPayload() {
+function progressPayload(state = S, revision) {
   const keys = [...PROGRESS_NUMBERS, ...PROGRESS_MAPS, 'version', 'lastActive', 'stats', 'skillsTouched', 'settings'];
-  const progress = Object.fromEntries(keys.map((key) => [key, S[key]]));
-  return { progress, client_updated_at: new Date(S.syncAt || Date.now()).toISOString() };
+  const progress = Object.fromEntries(keys.map((key) => [key, state[key]]));
+  return { progress, client_updated_at: new Date(state.syncAt || Date.now()).toISOString(), base_revision: revision };
 }
 
 function validProgressFile(data) {
@@ -156,7 +157,7 @@ function applyProgress(progress) {
   }
   for (const key of PROGRESS_NUMBERS) {
     const value = progress[key];
-    if (isCount(value)) S[key] = key === 'hearts' ? Math.min(value, HEARTS_MAX) : value;
+    if (isCount(value)) S[key] = value;
   }
   if (progress.lastActive === null || isDay(progress.lastActive)) S.lastActive = progress.lastActive;
   if (Array.isArray(progress.skillsTouched)) {
@@ -191,17 +192,56 @@ function syncNow() {
   return inFlight;
 }
 
+async function resetSyncedProgress() {
+  const before = await syncNow();
+  if (!before.ok) return before;
+  const token = auth?.token;
+  const fresh = { ...blank(), owner: S.owner, settings: S.settings, syncRevision: S.syncRevision };
+  clearTimeout(pushTimer);
+  setSyncState('wait');
+  inFlight = (async () => {
+    try {
+      const remote = await req('/skillup/progress', {
+        method: 'PUT',
+        body: progressPayload(fresh, fresh.syncRevision),
+      });
+      if (auth?.token !== token) return { error: 'Аккаунт изменился' };
+      S = fresh;
+      S.syncRevision = remote.revision;
+      session = null;
+      persistSession();
+      applyProgress(remote.progress);
+      setSyncState('ok');
+      return { ok: true };
+    } catch (error) {
+      setSyncState('err');
+      return { error: error.status === 409 ? 'Прогресс изменился на другом устройстве. Повторите сброс.' : error.message };
+    }
+  })().finally(() => { inFlight = null; });
+  return inFlight;
+}
+
 async function syncProgress() {
   const token = auth.token;
   const localEdit = S.syncAt;
   try {
-    let remote = await req('/skillup/progress');
-    if (auth?.token !== token) return { error: 'Аккаунт изменился' };
-    if (S.syncAt !== localEdit) return { pending: true };
-    if (localEdit || !remote.progress) {
-      const merge = remote.progress && remote.revision > (S.syncRevision || 0);
-      const path = merge ? '/skillup/merge' : '/skillup/progress';
-      remote = await req(path, { method: merge ? 'POST' : 'PUT', body: progressPayload() });
+    let remote;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      remote = await req('/skillup/progress');
+      if (auth?.token !== token) return { error: 'Аккаунт изменился' };
+      if (S.syncAt !== localEdit) return { pending: true };
+      if (!localEdit && remote.progress) break;
+
+      const merge = remote.progress && (attempt > 0 || remote.revision > (S.syncRevision || 0));
+      try {
+        remote = await req(merge ? '/skillup/merge' : '/skillup/progress', {
+          method: merge ? 'POST' : 'PUT',
+          body: progressPayload(S, remote.revision),
+        });
+        break;
+      } catch (error) {
+        if (error.status !== 409 || attempt === 2) throw error;
+      }
     }
     if (auth?.token !== token) return { error: 'Аккаунт изменился' };
     S.syncRevision = remote.revision;
