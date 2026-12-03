@@ -451,6 +451,39 @@ try {
     await click('#series-new');await click('#back-today');await click('#to-me');
   });
 
+  await check('Five persistent themes and two interactive computing games',async()=>{
+    for(const theme of ['night','rose','light','forest','violet']){
+      await click('input[name="theme"][value="'+theme+'"]');
+      assert.equal(await ev('document.documentElement.dataset.theme'),theme);
+      for(const width of [320,1440]){
+        await size(width,900,width===320);
+        for(const tab of ['today','skills','stats','awards']){
+          await click('[data-tab="'+tab+'"]');
+          assert(await ev('document.documentElement.scrollWidth <= innerWidth'));
+        }
+      }
+      await click('[data-tab="today"]');await click('#to-me');
+    }
+    await click('input[value="forest"]');
+    await page('Page.reload'); await wait('document.querySelector(".hero")');
+    assert.equal(await ev('document.documentElement.dataset.theme'),'forest');
+    await click('#to-bits');await click('#bits-check');
+    const target=await ev('S.arcade.bits.target');
+    for(const bit of [1,2,4,8]) if(target&bit) await click('[data-bit="'+bit+'"]');
+    await click('#bits-check');assert(await has('#bits-new'));await click('#bits-new');
+    await click('#back-today');await click('#to-algorithm');
+    const solution=await ev('(()=>{const r=S.arcade.algorithm;for(const a of r.choices)for(const b of r.choices)for(const c of r.choices){if(new Set([a,b,c]).size===3 && [a,b,c].reduce((n,i)=>OPERATIONS[i].run(n),r.start)===r.goal)return [a,b,c]}})()');
+    await click('[data-operation="'+solution[0]+'"]');await click('#algorithm-undo');
+    for(const id of solution)await click('[data-operation="'+id+'"]');
+    await click('#algorithm-check');assert(await has('#algorithm-new'));await click('#algorithm-new');
+    await click('#back-today');await click('#to-me');
+    await click('input[value="light"]');await click('#to-qr');
+    await wait('document.querySelector(".qr-page")');
+    assert.equal(await ev('document.documentElement.dataset.theme'),'light');
+    await click('.qr-page__code a');await wait('document.querySelector(".hero")');
+    await click('#to-me');await click('input[value="violet"]');
+  });
+
   await check('Export and import preserve valid data and reject invalid files', async () => {
     await ev('window.exported=null; const originalUrl = URL.createObjectURL; URL.createObjectURL=(blob)=>{window.exported=blob; return originalUrl(blob)}');
     await click('#export');
@@ -508,8 +541,8 @@ try {
   await check('Offline reload and dirty state sync on reconnect', async () => {
     await wait('navigator.serviceWorker.controller');
     const cache = await ev('caches.keys()');
-    assert(cache.includes('skillup-v9'));
-    const urls = await ev('caches.open("skillup-v9").then(c=>c.keys()).then(r=>r.map(i=>i.url))');
+    assert(cache.includes('skillup-v10'));
+    const urls = await ev('caches.open("skillup-v10").then(c=>c.keys()).then(r=>r.map(i=>i.url))');
     assert(urls.some((url) => url.endsWith('/study.js')));
     assert(urls.every((url) => !url.includes('/api/')));
     await click('#back-today');

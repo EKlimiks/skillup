@@ -208,3 +208,59 @@ function bindPuzzleGames(on) {
   }));
   on('#series-next','click',()=>{S.arcade.series.index++;save(false);render();});
 }
+const OPERATIONS = [
+  {name:'Прибавить 3',run:n=>n+3}, {name:'Удвоить',run:n=>2*n},
+  {name:'Вычесть 1',run:n=>n-1}, {name:'Прибавить 5',run:n=>n+5},
+  {name:'Утроить',run:n=>3*n},
+];
+function newLogicRound(key) {
+  S.arcade ??= {};
+  if (key==='bits') {
+    S.arcade.bits={target:1+Math.floor(Math.random()*15),value:0,checked:false};
+  } else {
+    const start=3+Math.floor(Math.random()*8);
+    const ops=[1,0,2];
+    // Один множитель и два разных слагаемых дают зависимость от порядка.
+    ops[0]=Math.random()<0.5?1:4;
+    ops[1]=Math.random()<0.5?0:3;
+    const order=shuffledIndices(3).map(i=>ops[i]);
+    const goal=order.reduce((n,id)=>OPERATIONS[id].run(n),start);
+    S.arcade.algorithm={start,goal,choices:shuffledIndices(3).map(i=>ops[i]),picked:[],checked:false};
+  }
+  save(false);
+}
+function bitsScreen(){
+  const r=S.arcade.bits, won=r.checked && r.value===r.target;
+  const bits=[8,4,2,1];
+  return gameBack()+'<h1 class="h1">Двоичный пульт</h1><p class="lead">Соберите число '+r.target+'. Каждый включённый разряд добавляет свой вес.</p><section class="game-panel"><div class="bit-grid">'+bits.map(bit=>{
+    const on=!!(r.value & bit);
+    return '<button class="bit-switch" data-bit="'+bit+'" aria-pressed="'+on+'" aria-label="Вес '+bit+'" '+(won?'disabled':'')+'><small>Вес '+bit+'</small><b>'+Number(on)+'</b></button>';
+  }).join('')+'</div><p class="trace" aria-live="polite">'+(bits.filter(bit=>bit&r.value).join(' + ')||'0')+' = '+r.value+'</p>'+
+    (r.checked?'<p role="status">'+(won?'Верно. '+r.value.toString(2).padStart(4,'0')+'₂ = '+r.target+'₁₀.':'Пока получилось '+r.value+'. До цели '+(r.target-r.value>0?'не хватает '+(r.target-r.value):'нужно убрать '+(r.value-r.target))+'.')+'</p>':'')+
+    '<button class="btn btn--primary" id="'+(won?'bits-new':'bits-check')+'">'+(won?'Следующее число':'Проверить')+'</button></section>';
+}
+function algorithmScreen(){
+  const r=S.arcade.algorithm, trace=[r.start];
+  for(const id of r.picked) trace.push(OPERATIONS[id].run(trace.at(-1)));
+  const won=r.checked && trace.at(-1)===r.goal;
+  return gameBack()+'<h1 class="h1">Собери алгоритм</h1><p class="lead">На входе '+r.start+'. Расставьте три команды так, чтобы получить '+r.goal+'.</p><section class="game-panel"><div class="command-list">'+r.choices.map(id=>
+    '<button class="btn btn--ghost" data-operation="'+id+'" '+(r.picked.includes(id)?'disabled':'')+'>'+OPERATIONS[id].name+'</button>').join('')+'</div><ol class="operation-list">'+r.picked.map((id,i)=>'<li>'+OPERATIONS[id].name+' <b>'+trace[i]+' → '+trace[i+1]+'</b></li>').join('')+'</ol>'+
+    (r.checked?'<p role="status">'+(won?'Цель достигнута. ':'Измените порядок команд. ')+trace.join(' → ')+'</p>':'')+
+    (!won && r.picked.length?'<button class="btn btn--ghost" id="algorithm-undo">Убрать последний шаг</button>':'')+
+    '<button class="btn btn--primary" id="'+(won?'algorithm-new':'algorithm-check')+'" '+(r.picked.length!==3?'disabled':'')+'>'+(won?'Новая задача':'Проверить алгоритм')+'</button></section>';
+}
+function bindLogicGames(on){
+  for(const key of ['bits','algorithm']){
+    on('#to-'+key,'click',()=>{if(!S.arcade?.[key])newLogicRound(key);screen=key;render();});
+    on('#'+key+'-new','click',()=>{newLogicRound(key);render();});
+    on('#'+key+'-check','click',()=>{S.arcade[key].checked=true;save(false);render();});
+  }
+  document.querySelectorAll('[data-bit]').forEach(b=>b.onclick=()=>{
+    S.arcade.bits.value^=Number(b.dataset.bit);S.arcade.bits.checked=false;save(false);render();
+    document.querySelector('[data-bit="'+b.dataset.bit+'"]')?.focus();
+  });
+  document.querySelectorAll('[data-operation]').forEach(b=>b.onclick=()=>{
+    S.arcade.algorithm.picked.push(Number(b.dataset.operation));save(false);render();
+  });
+  on('#algorithm-undo','click',()=>{S.arcade.algorithm.picked.pop();S.arcade.algorithm.checked=false;save(false);render();});
+}

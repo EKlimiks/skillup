@@ -125,6 +125,8 @@ function screenToday() {
         <button class="card--mapbtn" id="to-math"><span class="mapbtn__ico" aria-hidden="true">±</span><span class="mapbtn__body"><b>Счёт в уме</b><i>Пять примеров без таймера</i></span></button>
         <button class="card--mapbtn" id="to-pairs"><span class="mapbtn__ico" aria-hidden="true">Fe</span><span class="mapbtn__body"><b>Химические пары</b><i>Найдите элемент и его символ</i></span></button>
         <button class="card--mapbtn" id="to-series"><span class="mapbtn__ico" aria-hidden="true">…</span><span class="mapbtn__body"><b>Продолжи ряд</b><i>Найдите закономерность в числах</i></span></button>
+        <button class="card--mapbtn" id="to-bits"><span class="mapbtn__ico" aria-hidden="true">01</span><span class="mapbtn__body"><b>Двоичный пульт</b><i>Соберите число из четырёх битов</i></span></button>
+        <button class="card--mapbtn" id="to-algorithm"><span class="mapbtn__ico" aria-hidden="true">↳</span><span class="mapbtn__body"><b>Собери алгоритм</b><i>Подберите порядок команд</i></span></button>
       </div></section>
 
       <div class="quick-actions">
@@ -363,6 +365,7 @@ function screenMe() {
   </div>
 
   <h2 class="sect">Настройки</h2>
+  ${themePicker()}
   <div class="card card--pad">
     <label class="row">
       <span>Цель в день</span>
@@ -446,8 +449,8 @@ function render() {
     return;
   }
 
-  if (['word','math','pairs','series'].includes(screen)) {
-    const games = {word:wordScreen, math:mathScreen, pairs:pairsScreen, series:seriesScreen};
+  if (['word','math','pairs','series','bits','algorithm'].includes(screen)) {
+    const games = {word:wordScreen, math:mathScreen, pairs:pairsScreen, series:seriesScreen,bits:bitsScreen,algorithm:algorithmScreen};
     app.innerHTML = games[screen]();
     bind();
   } else if (screen === 'focus') {
@@ -519,6 +522,7 @@ function bind() {
   bindStudy(on);
   bindGames(on);
   bindPuzzleGames(on);
+  bindLogicGames(on);
 
   on('#goal', 'input', (e) => {
     S.settings.goal = Number(e.target.value);
