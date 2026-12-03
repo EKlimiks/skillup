@@ -607,3 +607,26 @@ body[data-page="study"] #app { max-width: 730px; }
 .activity-day { display:grid; justify-items:center; gap:5px; font-size:.85rem; }
 .activity-track { height:76px; width:min(24px,70%); background:var(--card2); border-radius:6px; display:flex; align-items:flex-end; overflow:hidden; }
 .activity-track i { width:100%; background:var(--accent); border-radius:4px; }
+
+#math-form, #word-form { display:grid; gap:10px; }
+#math-form .btn, #word-form .btn { margin:6px 0 0; }
+#word-error:empty { display:none; }
+#word-error { color:var(--bad); }
+#word-hint { margin-top:14px; }
+body:is([data-page="math"],[data-page="word"],[data-page="pairs"],[data-page="series"]) #app { max-width:680px; }
+.game-panel { background:var(--card); border:1px solid var(--line); border-radius:18px; padding:clamp(16px,4vw,30px); display:grid; gap:16px; }
+.game-panel :is(p,h2) { margin:0; }
+.pair-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; }
+.pair-tile { min-height:68px; border:1px solid var(--line); border-radius:12px; background:var(--card2); color:var(--accent2); font-weight:700; overflow-wrap:anywhere; }
+.pair-tile.flipped { border-color:var(--accent); background:var(--accent-soft); }
+.pair-tile.matched { color:var(--ok); background:var(--ok-soft); }
+.pair-tile:disabled { opacity:1; }
+.series-options { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; }
+.sequence { font-variant-numeric:tabular-nums; }
+body[data-page="me"] .row { padding:14px 0; min-height:48px; }
+body[data-page="me"] .row + .row { border-top:1px solid var(--line); }
+.profile-actions { display:grid; gap:10px; }
+.profile-actions .btn { margin:0; text-align:left; }
+@media(max-width:440px){ .pair-grid {grid-template-columns:repeat(2,minmax(0,1fr));} }
+
+.series-options .btn { margin:0; }

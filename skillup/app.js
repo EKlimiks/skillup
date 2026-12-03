@@ -123,6 +123,8 @@ function screenToday() {
       <section><h2 class="sect">Игровая пауза</h2><div class="quick-actions">
         <button class="card--mapbtn" id="to-word"><span class="mapbtn__ico" aria-hidden="true">А</span><span class="mapbtn__body"><b>Пять букв</b><i>Угадайте слово по значению</i></span></button>
         <button class="card--mapbtn" id="to-math"><span class="mapbtn__ico" aria-hidden="true">±</span><span class="mapbtn__body"><b>Счёт в уме</b><i>Пять примеров без таймера</i></span></button>
+        <button class="card--mapbtn" id="to-pairs"><span class="mapbtn__ico" aria-hidden="true">Fe</span><span class="mapbtn__body"><b>Химические пары</b><i>Найдите элемент и его символ</i></span></button>
+        <button class="card--mapbtn" id="to-series"><span class="mapbtn__ico" aria-hidden="true">…</span><span class="mapbtn__body"><b>Продолжи ряд</b><i>Найдите закономерность в числах</i></span></button>
       </div></section>
 
       <div class="quick-actions">
@@ -332,7 +334,7 @@ function screenMe() {
         </p>
         <button class="btn btn--ghost" id="sync-now">Сохранить сейчас</button>
         <button class="btn btn--quiet" id="logout">Выйти из аккаунта</button>
-        <button class="btn btn--quiet danger" id="del-acc">Удалить аккаунт и данные</button>
+
       </div>`
     : `<div class="card card--pad">
         <b class="me__h">Аккаунт</b>
@@ -376,16 +378,19 @@ function screenMe() {
       <input type="checkbox" id="sound" ${S.settings.sound !== false ? 'checked' : ''}>
     </label>
     <button class="btn btn--quiet" id="redo-onboard">Пройти знакомство заново</button>
-    <button class="btn btn--quiet" id="to-qr">QR-код для установки</button>
+  </div>
+  <h2 class="sect">Файл прогресса</h2>
+  <div class="card card--pad profile-actions">
     <button class="btn btn--quiet" id="export">Скачать прогресс файлом</button>
     <button class="btn btn--quiet" id="import">Загрузить прогресс из файла</button>
     <input type="file" id="import-file" accept=".json,application/json" style="display:none">
-    <button class="btn btn--quiet danger" id="reset">Сбросить весь прогресс</button>
+
   </div>
 
   <h2 class="sect">Установка на телефон</h2>
   <div class="card card--pad">
     <p class="muted-note" style="margin:0 0 12px">Приложение ставится на домашний экран: своя иконка, полный экран, работа без интернета.</p>
+    <button class="btn btn--ghost" id="to-qr">QR-код для установки</button>
     <button class="btn btn--ghost" id="install-app" style="display:none">Установить приложение</button>
     <p class="muted-note" id="install-hint" style="display:none;margin:0">
       Android: Chrome предложит установку сам — меню «⋮» → «Установить приложение».
@@ -401,6 +406,11 @@ function screenMe() {
     то, что вы помните хорошо, показывается реже, а трудное — чаще.</p>
     <p style="margin:0">Работает без интернета. Прогресс хранится в телефоне,
     а с аккаунтом — ещё и на сервере.</p>
+  </div>
+  <h2 class="sect">Удаление данных</h2>
+  <div class="card card--pad profile-actions">
+    <button class="btn btn--quiet danger" id="reset">Сбросить весь прогресс</button>
+    <button class="btn btn--quiet danger" id="del-acc">Удалить аккаунт и данные</button>
   </div>`;
 }
 
@@ -436,8 +446,9 @@ function render() {
     return;
   }
 
-  if (screen === 'word' || screen === 'math') {
-    app.innerHTML = screen === 'word' ? wordScreen() : mathScreen();
+  if (['word','math','pairs','series'].includes(screen)) {
+    const games = {word:wordScreen, math:mathScreen, pairs:pairsScreen, series:seriesScreen};
+    app.innerHTML = games[screen]();
     bind();
   } else if (screen === 'focus') {
     app.innerHTML = screenFocus();
@@ -507,6 +518,7 @@ function bind() {
 
   bindStudy(on);
   bindGames(on);
+  bindPuzzleGames(on);
 
   on('#goal', 'input', (e) => {
     S.settings.goal = Number(e.target.value);

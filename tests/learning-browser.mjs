@@ -412,6 +412,13 @@ try {
     assert.deepEqual(await ev('wordMarks("масса","ааааа")'), ['absent','exact','absent','absent','exact']);
     const target = await ev('WORDS[S.arcade.word.id][0]');
     await click('#back-today'); await click('#to-word');
+    await input('#word-input','щщщщщ');
+    await ev('document.querySelector("#word-form").requestSubmit()');
+    assert.equal(await ev('S.arcade.word.guesses.length'),0);
+    assert(await ev('document.querySelector("#word-error").textContent.includes("словаре")'));
+    await input('#word-input','книга');
+    await ev('document.querySelector("#word-form").requestSubmit()');
+    assert.equal(await ev('S.arcade.word.guesses[0]'),'книга');
     await input('#word-input', target);
     await ev('document.querySelector("#word-form").requestSubmit()');
     assert(await has('#word-new'));
@@ -424,7 +431,24 @@ try {
       await click('#math-next');
     }
     assert(await ev('document.body.innerText.includes("Верно 5 из 5")'));
-    await click('#math-new'); await click('#back-today'); await click('#to-me');
+    await click('#math-new');
+    assert(await ev('document.querySelector("#math-form button").getBoundingClientRect().top - document.querySelector("#math-input").getBoundingClientRect().bottom >= 12'));
+    await click('#back-today'); await click('#to-pairs');
+    const deck=await ev('S.arcade.pairs.deck');
+    const pair=i=>'[data-pair="'+i+'"]';
+    await click(pair(0));
+    await click(pair(deck.findIndex(tile=>Math.floor(tile/2)!==Math.floor(deck[0]/2))));
+    await click('#pairs-hide');
+    for(const id of new Set(deck.map(tile=>Math.floor(tile/2)))){
+      await click(pair(deck.indexOf(id*2)));await click(pair(deck.indexOf(id*2+1)));
+    }
+    await click('#pairs-new');await click('#back-today');await click('#to-series');
+    for(let i=0;i<5;i++){
+      const n=await ev('S.arcade.series.tasks[S.arcade.series.index].answer');
+      await click('[data-series="'+n+'"]');await click('#series-next');
+    }
+    assert(await ev('document.body.innerText.includes("Верно 5 из 5")'));
+    await click('#series-new');await click('#back-today');await click('#to-me');
   });
 
   await check('Export and import preserve valid data and reject invalid files', async () => {
@@ -484,8 +508,8 @@ try {
   await check('Offline reload and dirty state sync on reconnect', async () => {
     await wait('navigator.serviceWorker.controller');
     const cache = await ev('caches.keys()');
-    assert(cache.includes('skillup-v8'));
-    const urls = await ev('caches.open("skillup-v8").then(c=>c.keys()).then(r=>r.map(i=>i.url))');
+    assert(cache.includes('skillup-v9'));
+    const urls = await ev('caches.open("skillup-v9").then(c=>c.keys()).then(r=>r.map(i=>i.url))');
     assert(urls.some((url) => url.endsWith('/study.js')));
     assert(urls.every((url) => !url.includes('/api/')));
     await click('#back-today');
