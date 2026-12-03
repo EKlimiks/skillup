@@ -697,3 +697,13 @@ body[data-page="me"] .row + .row { border-top:1px solid var(--line); }
 .cover-picker label:has(:checked) {background:var(--accent-soft);border-color:var(--accent);}
 .cover-picker input {accent-color:var(--accent);}
 @media(min-width:761px) and (max-width:980px) { .today-grid {grid-template-columns: minmax(0,1.4fr) minmax(220px,.8fr);} .quick-actions {grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));} }
+
+.cover-art img,.who__ava img {width:100%;height:100%;object-fit:cover;display:block;}
+.cover-art img {position:absolute;inset:0;z-index:1;}
+.who__ava {overflow:hidden;}
+.profile-upload {padding:0 clamp(16px,2.4vw,25px) 18px;display:grid;gap:12px;}
+.photo-controls label {display:grid;gap:6px;min-width:0;font-weight:650;}
+.photo-controls input {width:100%;min-width:0;color:var(--muted);font-size:.875rem;}
+.photo-controls input::file-selector-button {min-height:44px;background:var(--card2);color:var(--text);border:1px solid var(--line);border-radius:8px;margin-right:8px;padding:6px 12px;}
+.profile-upload p,.profile-upload #photo-status:empty {margin:0;}
+@media(min-width:570px){.profile-upload {grid-template-columns:repeat(2,minmax(0,1fr));}.profile-upload p,.profile-upload #photo-status {grid-column:1/-1;}}

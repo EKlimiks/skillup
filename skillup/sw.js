@@ -9,7 +9,7 @@
    Номер версии поднимаем при каждом изменении списка файлов —
    так браузеры переустанавливают кеш. */
 
-const CACHE = 'skillup-v11';
+const CACHE = 'skillup-v12';
 const FILES = [
   './',
   './index.html',

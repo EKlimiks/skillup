@@ -366,7 +366,52 @@ function profileCover() {
 }
 function coverPicker() {
   return '<fieldset class="cover-picker"><legend>Обложка профиля</legend>'+Object.entries(COVERS).map(([id,label])=>
-    '<label><input type="radio" name="profile-cover" value="'+id+'" '+(profileCover()===id?'checked':'')+'>'+label+'</label>').join('')+'</fieldset>';
+    '<label><input type="radio" name="profile-cover" value="'+id+'" '+(!profilePhoto('cover') && profileCover()===id?'checked':'')+'>'+label+'</label>').join('')+'</fieldset>';
+}
+
+function profilePhoto(slot) {
+  const src=S.profileImages?.[slot];
+  return typeof src === 'string' && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(src) ? src : '';
+}
+function photoControls(slot, title) {
+  const present=!!profilePhoto(slot);
+  return `<div class="photo-controls"><label>${title}
+    <input type="file" data-photo="${slot}" accept="image/jpeg,image/png,image/webp"></label>
+    ${present ? `<button type="button" class="btn btn--quiet" data-remove-photo="${slot}">Удалить ${slot==='avatar'?'фото':'обложку'}</button>` : ''}
+  </div>`;
+}
+async function setProfilePhoto(event) {
+  const input=event.currentTarget, file=input.files[0], slot=input.dataset.photo;
+  if (!file) return;
+  const owner=S.owner, state=S;
+  const message=document.querySelector('#photo-status');
+  const current=()=>S===state && S.owner===owner && loggedIn() && input.isConnected;
+  if (!['image/jpeg','image/png','image/webp'].includes(file.type) || file.size>12*1024*1024) {
+    message.textContent='Выберите JPG, PNG или WebP размером до 12 МБ.';input.value='';return;
+  }
+  input.disabled=true;message.textContent='Подготовка изображения…';
+  const url=URL.createObjectURL(file);
+  try {
+    const img=new Image(); img.src=url; await img.decode();
+    if(!current())return;
+    const canvas=document.createElement('canvas'), limit=slot==='avatar'?360:1080;
+    const scale=Math.min(1,limit/Math.max(img.naturalWidth,img.naturalHeight));
+    canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));
+    canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
+    const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);
+    const previous=S.profileImages;
+    S.profileImages={...previous,[slot]:canvas.toDataURL('image/jpeg',0.82)};
+    try { localStorage.setItem(KEY,JSON.stringify(S)); } catch(error) {S.profileImages=previous;throw error;}
+    render();toast('Изображение сохранено на устройстве');
+  } catch {
+    if(current())message.textContent='Не удалось сохранить изображение. Попробуйте другой файл или освободите место.';
+  } finally {URL.revokeObjectURL(url);input.disabled=false;input.value='';}
+}
+function bindProfilePhotos(){
+  document.querySelectorAll('[data-photo]').forEach(input=>input.addEventListener('change',setProfilePhoto));
+  document.querySelectorAll('[data-remove-photo]').forEach(button=>button.onclick=()=>{
+    delete S.profileImages[button.dataset.removePhoto];save(false);render();
+  });
 }
 
 function screenMe() {
@@ -377,8 +422,8 @@ function screenMe() {
   const initial = auth.user?.name?.trim().charAt(0).toUpperCase() || 'У';
 
   const account = loggedIn()
-    ? `<section class="card profile-banner" data-cover="${profileCover()}"><div class="cover-art" aria-hidden="true"></div><div class="card--pad who">
-        <div class="who__ava">${esc(initial)}</div>
+    ? `<section class="card profile-banner" data-cover="${profileCover()}"><div class="cover-art" aria-hidden="true">${profilePhoto('cover') ? `<img src="${profilePhoto('cover')}" alt="">` : ''}</div><div class="card--pad who">
+        <div class="who__ava">${profilePhoto('avatar') ? `<img src="${profilePhoto('avatar')}" alt="Фото профиля">` : esc(initial)}</div>
         <div class="who__body">
           <b>${esc(auth.user?.name || 'Пользователь')}</b>
           <i>${esc(auth.user?.email || '')}</i>
@@ -386,6 +431,10 @@ function screenMe() {
         </div>
       </div>
       ${coverPicker()}
+      <div class="profile-upload">${photoControls('avatar','Фото профиля')}${photoControls('cover','Своя обложка')}
+        <p class="muted-note">JPG, PNG или WebP до 12 МБ. Фото хранятся на этом устройстве.</p>
+        <span id="photo-status" role="status"></span>
+      </div>
       </section>
       <div class="card card--pad">
         <p class="muted-note" style="margin:0 0 14px">
@@ -580,10 +629,12 @@ function bind() {
   bindStudy(on);
   on('.cover-picker','change',e=>{
     if(!Object.hasOwn(COVERS,e.target.value)) return;
+    if(S.profileImages?.cover){ delete S.profileImages.cover; }
     S.profileCover=e.target.value;
-    document.querySelector('.profile-banner').dataset.cover=S.profileCover;
-    save(false);
+    save(false);render();
+    document.querySelector('input[name="profile-cover"]:checked')?.focus();
   });
+  bindProfilePhotos();
   bindGames(on);
   bindPuzzleGames(on);
   bindLogicGames(on);

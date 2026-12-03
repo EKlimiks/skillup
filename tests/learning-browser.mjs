@@ -541,8 +541,8 @@ try {
   await check('Offline reload and dirty state sync on reconnect', async () => {
     await wait('navigator.serviceWorker.controller');
     const cache = await ev('caches.keys()');
-    assert(cache.includes('skillup-v11'));
-    const urls = await ev('caches.open("skillup-v11").then(c=>c.keys()).then(r=>r.map(i=>i.url))');
+    assert(cache.includes('skillup-v12'));
+    const urls = await ev('caches.open("skillup-v12").then(c=>c.keys()).then(r=>r.map(i=>i.url))');
     assert(urls.some((url) => url.endsWith('/study.js')));
     assert(urls.every((url) => !url.includes('/api/')));
     await click('#back-today');
@@ -609,6 +609,17 @@ try {
     await page('Page.reload'); await wait('document.querySelector("#to-me")'); await click('#to-me');
     assert.equal(await ev('document.querySelector(".profile-banner").dataset.cover'),'peaks');
     await click('#back-today');
+  });
+
+  await check('Profile photos: upload, replace, persist and remove',async()=>{
+    await click('#to-me');
+    for(const slot of ['avatar','cover','avatar']){
+      await ev(`(async()=>{const c=document.createElement("canvas");c.width=32;c.height=32;const file=new File([await new Promise(r=>c.toBlob(r))],"example.png",{type:"image/png"});const dt=new DataTransfer();dt.items.add(file);const f=document.querySelector('[data-photo="${slot}"]');f.files=dt.files;f.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+      await wait(`document.querySelector('[data-remove-photo="${slot}"]') && !document.querySelector('[data-photo="${slot}"]').disabled`);
+    }
+    await page('Page.reload');await wait('document.querySelector("#to-me")');await click('#to-me');
+    assert(await ev('document.querySelector(".who__ava img").naturalWidth>0 && document.querySelector(".cover-art img").naturalWidth>0'));
+    await click('[data-remove-photo="avatar"]');await click('[data-remove-photo="cover"]');await click('#back-today');
   });
 
   await check('Responsive viewports and keyboard focus', async () => {
