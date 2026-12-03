@@ -61,7 +61,7 @@ function screenMap() {
     return { lesson: l, done, isTarget, locked, started: st && !done, i };
   });
 
-  return `<button class="icon back" id="back-today" aria-label="На главную">‹</button>
+  return `<button class="icon back" id="back-today" aria-label="На главную"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="ui-icons.svg#chevron-left"></use></svg></button>
   <h1 class="h1">Карта развития</h1>
   <p class="lead">Пройдите текущий урок, чтобы открыть следующий.</p>
 
@@ -69,13 +69,13 @@ function screenMap() {
     ${SKILLS.map((s) => {
       return `<button class="sksel__b ${s.id === skill.id ? 'is-on' : ''}" data-map="${s.id}"
         aria-pressed="${s.id === skill.id}">
-        <span aria-hidden="true">${s.icon}</span>${esc(s.name)}
+        <span aria-hidden="true">${uiIcon(s.icon)}</span>${esc(s.name)}
       </button>`;
     }).join('')}
   </div>
 
   <div class="card card--pad rank">
-    <div class="rank__ico" style="background:${skill.color}22;color:${skill.color}">${skill.icon}</div>
+    <div class="rank__ico" style="background:${skill.color}22;color:${skill.color}">${uiIcon(skill.icon)}</div>
     <div class="rank__body">
       <div class="rank__name">${esc(skill.name)}</div>
       <div class="rank__title">${rankOf(p.lessonsDone)} · ${p.lessonsDone} из ${p.lessons}</div>
@@ -89,7 +89,7 @@ function screenMap() {
       <button class="mnode ${n.done ? 'is-done' : ''} ${n.isTarget ? 'is-target' : ''} ${n.locked ? 'is-locked' : ''}"
         data-lesson="${n.lesson.id}" ${n.locked ? 'disabled' : ''}
         style="--c:${skill.color};--i:${n.i}" aria-label="${esc(n.lesson.title)}">
-        <span class="mnode__dot">${n.done ? '✓' : (n.locked ? '🔒' : '▶')}</span>
+        <span class="mnode__dot">${uiIcon(n.done ? '✓' : (n.locked ? '🔒' : '▶'))}</span>
         <span class="mnode__body">
           <b>${esc(n.lesson.title)}</b>
           <i>${n.lesson.cards.length} ${plural(n.lesson.cards.length, 'карточка', 'карточки', 'карточек')} · ${n.lesson.minutes} мин${n.started ? ' · начат' : ''}</i>
@@ -105,7 +105,7 @@ function screenMap() {
       const sp = skillProgress(s);
       const nx = nextLesson(s);
       return `<button class="tree__b" data-map="${s.id}">
-        <span class="tree__ico" style="background:${s.color}22;color:${s.color}">${s.icon}</span>
+        <span class="tree__ico" style="background:${s.color}22;color:${s.color}">${uiIcon(s.icon)}</span>
         <span class="tree__body">
           <b>${esc(s.name)}</b>
           <i>${rankOf(sp.lessonsDone)} · ${nx ? 'дальше: ' + esc(nx.title) : 'всё пройдено'}</i>

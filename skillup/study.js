@@ -195,7 +195,7 @@ function screenSession() {
 
   return `<div class="study">
     <header class="study-header">
-      <button class="icon" id="quit" aria-label="Приостановить занятие" title="Приостановить">✕</button>
+      <button class="icon" id="quit" aria-label="Приостановить занятие" title="Приостановить"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="ui-icons.svg#x"></use></svg></button>
       <div class="study-progress">
         <div class="study-progress__label"><span>${session.index >= total ? 'Работа над ошибками' : session.isLesson ? 'Упражнения' : session.mode === 'mistakes' ? 'Мои повторы' : 'Повторение'}</span><b>${done} / ${total}</b></div>
         <div class="sess__bar" role="progressbar" aria-label="Решено заданий" aria-valuenow="${done}" aria-valuemax="${total}"><i style="width:${done / total * 100}%"></i></div>
@@ -307,7 +307,7 @@ function sessionDone() {
   const skill = session.queue[0].skill;
   const next = session.isLesson && nextLesson(skill);
   return `<div class="done study-result">
-    <div class="study-result__mark" aria-hidden="true">✓</div>
+    <div class="study-result__mark" aria-hidden="true"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="ui-icons.svg#check"></use></svg></div>
     <h1 class="h1">${session.isLesson ? 'Урок пройден' : 'Повторение завершено'}</h1>
     <p class="lead">Решено ${cards} из ${cards} · ${minutes} мин</p>
     ${session.mode === 'mistakes' ? `<p class="recap-result">Закреплено в подборке: ${new Set(session.queue.filter(item => S.cards[item.id]?.reps >= 2).map(item => item.id)).size} из ${cards}</p>` : ''}

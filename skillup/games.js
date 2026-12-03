@@ -66,7 +66,7 @@ function wordScreen() {
     '<button class="btn btn--ghost" id="word-hint" '+(S.gems<HINT_COST?'disabled':'')+'>Открыть букву · '+HINT_COST+' ◆</button>')+
     '<p class="muted-note">У вас '+S.gems+' ◆. Гемы зарабатываются в уроках. Можно играть без подсказки.</p>');
 }
-function gameBack() {return '<button class="icon back" id="back-today" aria-label="На главную">‹</button>';}
+function gameBack() {return '<button class="icon back" id="back-today" aria-label="На главную"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="ui-icons.svg#chevron-left"></use></svg></button>';}
 function newMath() {
   const tasks = Array.from({length:5},() => {
     const a=2+Math.floor(Math.random()*11), b=2+Math.floor(Math.random()*11);

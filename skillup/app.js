@@ -1,3 +1,50 @@
+const ICON_NAMES = {
+  "🗣": "messages-square",
+  "⌨️": "keyboard",
+  "🎯": "target",
+  "💳": "wallet",
+  "🔬": "microscope",
+  "💼": "briefcase-business",
+  "▤": "layers",
+  "↗": "trending-up",
+  "⌘": "map",
+  "◷": "timer",
+  "◎": "crosshair",
+  "🌱": "sprout",
+  "🔥": "flame",
+  "💯": "medal",
+  "🏔": "mountain",
+  "📘": "book-open",
+  "🎓": "graduation-cap",
+  "🧭": "compass",
+  "⭐": "star",
+  "🌟": "sparkles",
+  "✅": "badge-check",
+  "👑": "crown",
+  "⏱": "timer",
+  "🧘": "focus",
+  "💎": "gem",
+  "🦉": "moon",
+  "🐦": "bird",
+  "✨": "sparkles",
+  "🔁": "repeat",
+  "📈": "chart-column",
+  "🌿": "leaf",
+  "🪴": "flower-2",
+  "🌳": "tree-deciduous",
+  "🌲": "trees",
+  "🏆": "trophy",
+  "✓": "check",
+  "🔒": "lock-keyhole",
+  "▶": "play",
+  "·": "lock-keyhole",
+  "→": "arrow-right"
+};
+function uiIcon(key) {
+  const name=ICON_NAMES[key] || "award";
+  return '<svg class="ui-icon" aria-hidden="true" focusable="false"><use href="ui-icons.svg#'+name+'"></use></svg>';
+}
+
 /* ═══════════════════════════════════════════════════════════════
    SkillUp — интерфейс.
 
@@ -59,7 +106,7 @@ function screenToday() {
     const def = QUESTS.find((x) => x.id === q.id);
     const percent = Math.min(100, Math.round((q.progress / q.need) * 100));
     return `<div class="quest ${q.done ? 'is-done' : ''}">
-      <span class="quest__ico" aria-hidden="true">${q.done ? '✓' : def.icon}</span>
+      <span class="quest__ico" aria-hidden="true">${uiIcon(q.done ? '✓' : def.icon)}</span>
       <div class="quest__body">
         <div class="quest__text">${esc(def.text.replace('{n}', q.need))}</div>
         <div class="quest__bar"><i style="width:${percent}%"></i></div>
@@ -73,12 +120,12 @@ function screenToday() {
 
   return `<header class="topbar">
     <div>
-      <div class="topbar__brand"><span class="brand-mark" aria-hidden="true">↗</span>SkillUp</div>
+      <div class="topbar__brand"><span class="brand-mark" aria-hidden="true"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="ui-icons.svg#trending-up"></use></svg></span>SkillUp</div>
       <p class="topbar__date">${esc(date)}</p>
       <h1 class="h1">Сегодня</h1>
     </div>
     <div class="topbar__right">
-      <span class="topbar__gems" aria-label="Гемы: ${S.gems}"><span aria-hidden="true">◆</span> ${S.gems}</span>
+      <span class="topbar__gems" aria-label="Гемы: ${S.gems}"><span aria-hidden="true"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="ui-icons.svg#gem"></use></svg></span> ${S.gems}</span>
       <button class="topbar__me" id="to-me" aria-label="Профиль">${esc(initial)}</button>
     </div>
   </header>
@@ -93,11 +140,11 @@ function screenToday() {
             ? `На сегодня: ${queue} ${plural(queue, 'карточка', 'карточки', 'карточек')}.`
             : next ? esc(nextSkill.about) : 'Откройте каталог, чтобы вернуться к знакомой теме.'}</p>
           <button class="btn btn--primary" id="start" ${!queue && next ? `data-next-lesson="${next.id}"` : ''}>
-            ${paused ? 'Продолжить занятие' : queue ? 'Начать повторение' : next ? 'Начать урок' : 'К списку навыков'} <span aria-hidden="true">↗</span>
+            ${paused ? 'Продолжить занятие' : queue ? 'Начать повторение' : next ? 'Начать урок' : 'К списку навыков'} <span aria-hidden="true"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="ui-icons.svg#trending-up"></use></svg></span>
           </button>
         </div>
         <div class="hero__level">
-          <span class="hero__plant" aria-hidden="true">${plantStage()[0]}</span>
+          <span class="hero__plant" aria-hidden="true">${uiIcon(plantStage()[0])}</span>
           <b>Уровень ${lv.level}</b>
           <div class="hero__meter" aria-hidden="true"><i style="width:${lv.percent}%"></i></div>
           <span>${lv.into} / ${lv.need} XP</span>
@@ -111,7 +158,7 @@ function screenToday() {
           ${skills.map((s) => {
             const p = skillProgress(s);
             return `<button class="mini" data-skill="${s.id}">
-              <span class="mini__ico" aria-hidden="true" style="--skill:${s.color}">${s.icon}</span>
+              <span class="mini__ico" aria-hidden="true" style="--skill:${s.color}">${uiIcon(s.icon)}</span>
               <span class="mini__name">${esc(s.name)}</span>
               <span class="mini__count">${p.lessonsDone} из ${p.lessons} уроков</span>
               <span class="mini__bar"><i style="width:${p.percent}%;background:${s.color}"></i></span>
@@ -121,24 +168,24 @@ function screenToday() {
       </section>
 
       <section><h2 class="sect">Игровая пауза</h2><div class="quick-actions">
-        <button class="card--mapbtn" id="to-word"><span class="mapbtn__ico" aria-hidden="true">А</span><span class="mapbtn__body"><b>Пять букв</b><i>Угадайте слово по значению</i></span></button>
-        <button class="card--mapbtn" id="to-math"><span class="mapbtn__ico" aria-hidden="true">±</span><span class="mapbtn__body"><b>Счёт в уме</b><i>Пять примеров без таймера</i></span></button>
-        <button class="card--mapbtn" id="to-pairs"><span class="mapbtn__ico" aria-hidden="true">Fe</span><span class="mapbtn__body"><b>Химические пары</b><i>Найдите элемент и его символ</i></span></button>
-        <button class="card--mapbtn" id="to-series"><span class="mapbtn__ico" aria-hidden="true">…</span><span class="mapbtn__body"><b>Продолжи ряд</b><i>Найдите закономерность в числах</i></span></button>
-        <button class="card--mapbtn" id="to-bits"><span class="mapbtn__ico" aria-hidden="true">01</span><span class="mapbtn__body"><b>Двоичный пульт</b><i>Соберите число из четырёх битов</i></span></button>
-        <button class="card--mapbtn" id="to-algorithm"><span class="mapbtn__ico" aria-hidden="true">↳</span><span class="mapbtn__body"><b>Собери алгоритм</b><i>Подберите порядок команд</i></span></button>
+        <button class="card--mapbtn" id="to-word"><span class="mapbtn__ico" aria-hidden="true"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="ui-icons.svg#grid-2x2"></use></svg></span><span class="mapbtn__body"><b>Пять букв</b><i>Угадайте слово по значению</i></span></button>
+        <button class="card--mapbtn" id="to-math"><span class="mapbtn__ico" aria-hidden="true"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="ui-icons.svg#calculator"></use></svg></span><span class="mapbtn__body"><b>Счёт в уме</b><i>Пять примеров без таймера</i></span></button>
+        <button class="card--mapbtn" id="to-pairs"><span class="mapbtn__ico" aria-hidden="true"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="ui-icons.svg#flask-conical"></use></svg></span><span class="mapbtn__body"><b>Химические пары</b><i>Найдите элемент и его символ</i></span></button>
+        <button class="card--mapbtn" id="to-series"><span class="mapbtn__ico" aria-hidden="true"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="ui-icons.svg#chart-no-axes-combined"></use></svg></span><span class="mapbtn__body"><b>Продолжи ряд</b><i>Найдите закономерность в числах</i></span></button>
+        <button class="card--mapbtn" id="to-bits"><span class="mapbtn__ico" aria-hidden="true"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="ui-icons.svg#sliders-horizontal"></use></svg></span><span class="mapbtn__body"><b>Двоичный пульт</b><i>Соберите число из четырёх битов</i></span></button>
+        <button class="card--mapbtn" id="to-algorithm"><span class="mapbtn__ico" aria-hidden="true"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="ui-icons.svg#workflow"></use></svg></span><span class="mapbtn__body"><b>Собери алгоритм</b><i>Подберите порядок команд</i></span></button>
       </div></section>
 
       <div class="quick-actions">
         <button class="card--mapbtn" id="to-map">
-          <span class="mapbtn__ico" aria-hidden="true">⌘</span>
+          <span class="mapbtn__ico" aria-hidden="true"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="ui-icons.svg#map"></use></svg></span>
           <span class="mapbtn__body"><b>Карта развития</b><i>Порядок уроков и прогресс</i></span>
-          <span class="mapbtn__go" aria-hidden="true">›</span>
+          <span class="mapbtn__go" aria-hidden="true"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="ui-icons.svg#chevron-right"></use></svg></span>
         </button>
         <button class="card--mapbtn" id="to-focus">
-          <span class="mapbtn__ico" aria-hidden="true">◷</span>
+          <span class="mapbtn__ico" aria-hidden="true"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="ui-icons.svg#timer"></use></svg></span>
           <span class="mapbtn__body"><b>Таймер фокуса</b><i>От 5 до 45 минут</i></span>
-          <span class="mapbtn__go" aria-hidden="true">›</span>
+          <span class="mapbtn__go" aria-hidden="true"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="ui-icons.svg#chevron-right"></use></svg></span>
         </button>
       </div>
     </div>
@@ -208,7 +255,7 @@ function screenSkills() {
     const target = nextLesson(s);
     return `<section class="card card--skill" style="--skill:${s.color}">
       <div class="skill__head">
-        <span class="skill__ico" aria-hidden="true">${s.icon}</span>
+        <span class="skill__ico" aria-hidden="true">${uiIcon(s.icon)}</span>
         <div class="skill__meta">
           <div class="skill__name">${esc(s.name)}</div>
           <div class="skill__about">${esc(s.about)}</div>
@@ -222,7 +269,7 @@ function screenSkills() {
           const opened = seenLesson(l.id);
           const locked = !done && target && target.id !== l.id;
           return `<button class="lesson ${done ? 'is-done' : locked ? '' : 'is-current'}" data-lesson="${l.id}" ${locked ? 'disabled' : ''}>
-            <span class="lesson__dot" aria-hidden="true">${done ? '✓' : locked ? '·' : '→'}</span>
+            <span class="lesson__dot" aria-hidden="true">${uiIcon(done ? '✓' : locked ? '·' : '→')}</span>
             <span class="lesson__body">
               <span class="lesson__title">${esc(l.title)}</span>
               <span class="lesson__sub">${l.cards.length} ${plural(l.cards.length, 'карточка', 'карточки', 'карточек')} · ${l.minutes} мин${opened && !done ? ' · начат' : ''}${locked ? ' · закрыт' : ''}</span>
@@ -302,7 +349,7 @@ function screenAwards() {
     ${visible.map((a) => {
       const on = !!S.achievements[a.id];
       return `<div class="award ${on ? 'is-on' : ''}">
-        <div class="award__ico">${on ? a.icon : '🔒'}</div>
+        <div class="award__ico">${uiIcon(on ? a.icon : '🔒')}</div>
         <div class="award__name">${esc(a.name)}</div>
         <div class="award__text">${esc(a.text)}</div>
         ${on ? `<div class="award__date">${new Date(S.achievements[a.id]).toLocaleDateString('ru-RU')}</div>` : ''}
@@ -313,6 +360,15 @@ function screenAwards() {
 
 /* ─────────────── экран «Я» ─────────────── */
 
+const COVERS = {orbit:'Орбиты', peaks:'Горы', waves:'Волны'};
+function profileCover() {
+  return Object.hasOwn(COVERS,S.profileCover) ? S.profileCover : 'orbit';
+}
+function coverPicker() {
+  return '<fieldset class="cover-picker"><legend>Обложка профиля</legend>'+Object.entries(COVERS).map(([id,label])=>
+    '<label><input type="radio" name="profile-cover" value="'+id+'" '+(profileCover()===id?'checked':'')+'>'+label+'</label>').join('')+'</fieldset>';
+}
+
 function screenMe() {
   const lv = levelInfo(S.xp);
   const total = S.stats.totalAnswers;
@@ -321,7 +377,7 @@ function screenMe() {
   const initial = auth.user?.name?.trim().charAt(0).toUpperCase() || 'У';
 
   const account = loggedIn()
-    ? `<div class="card card--pad who">
+    ? `<section class="card profile-banner" data-cover="${profileCover()}"><div class="cover-art" aria-hidden="true"></div><div class="card--pad who">
         <div class="who__ava">${esc(initial)}</div>
         <div class="who__body">
           <b>${esc(auth.user?.name || 'Пользователь')}</b>
@@ -329,6 +385,8 @@ function screenMe() {
           <span class="synced" role="status"></span>
         </div>
       </div>
+      ${coverPicker()}
+      </section>
       <div class="card card--pad">
         <p class="muted-note" style="margin:0 0 14px">
           Прогресс сохраняется в аккаунт и переносится между устройствами:
@@ -346,7 +404,7 @@ function screenMe() {
         <button class="btn btn--primary" id="to-auth">Войти или создать аккаунт</button>
       </div>`;
 
-  return `<button class="icon back" id="back-today">‹</button>
+  return `<button class="icon back" id="back-today" aria-label="На главную"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="ui-icons.svg#chevron-left"></use></svg></button>
   <h1 class="h1">Профиль</h1>
 
   ${account}
@@ -520,6 +578,12 @@ function bind() {
   });
 
   bindStudy(on);
+  on('.cover-picker','change',e=>{
+    if(!Object.hasOwn(COVERS,e.target.value)) return;
+    S.profileCover=e.target.value;
+    document.querySelector('.profile-banner').dataset.cover=S.profileCover;
+    save(false);
+  });
   bindGames(on);
   bindPuzzleGames(on);
   bindLogicGames(on);
@@ -773,7 +837,7 @@ function screenFocus() {
   const total = m * 60;
   const percent = Math.min(100, Math.round(((total - left) / total) * 100));
 
-  return `<button class="icon back" id="back-today" aria-label="На главную">‹</button>
+  return `<button class="icon back" id="back-today" aria-label="На главную"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="ui-icons.svg#chevron-left"></use></svg></button>
   <h1 class="h1">Режим фокусировки</h1>
   <p class="lead">${m} минут на одну задачу. За завершение — ${focusXp(m)} XP и 5 гемов.</p>
 

@@ -26,7 +26,7 @@ const server = createServer(async (req, res) => {
   if (!path.startsWith('/api/')) {
     const file = path === '/skillup/' ? 'index.html' : path.slice('/skillup/'.length);
     const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
-      '.css': 'text/css; charset=utf-8', '.json': 'application/manifest+json', '.png': 'image/png' };
+      '.css': 'text/css; charset=utf-8', '.json': 'application/manifest+json', '.png': 'image/png', '.svg':'image/svg+xml' };
     try {
       if (!path.startsWith('/skillup/') || !types[extname(file)] || file.includes('/')) throw Error('path');
       const data = await readFile(join(root, file));
@@ -541,8 +541,8 @@ try {
   await check('Offline reload and dirty state sync on reconnect', async () => {
     await wait('navigator.serviceWorker.controller');
     const cache = await ev('caches.keys()');
-    assert(cache.includes('skillup-v10'));
-    const urls = await ev('caches.open("skillup-v10").then(c=>c.keys()).then(r=>r.map(i=>i.url))');
+    assert(cache.includes('skillup-v11'));
+    const urls = await ev('caches.open("skillup-v11").then(c=>c.keys()).then(r=>r.map(i=>i.url))');
     assert(urls.some((url) => url.endsWith('/study.js')));
     assert(urls.every((url) => !url.includes('/api/')));
     await click('#back-today');
@@ -582,6 +582,33 @@ try {
     await wait('document.querySelector(".qr-page__code img")?.naturalWidth > 0');
     await click('.qr-page__code a');
     await wait('document.querySelector(".hero")');
+  });
+
+  await check('Icons, profile decoration and game layouts on portrait, landscape and desktop',async()=>{
+    for(const [w,h] of [[320,568],[390,844],[844,390],[768,1024],[1024,768],[1440,900],[1920,1080]]){
+      await size(w,h,w<1020);
+      await click('[data-tab="today"]');
+      await wait('document.querySelector("#to-word use")?.getBBox().width>0');
+      assert.equal(await ev('document.querySelectorAll(".quick-actions .ui-icon use").length >= 8'),true);
+      for(const id of ['word','math','pairs','series','bits','algorithm','focus','map','me']){
+        await click('#to-'+id);
+        assert(await ev('document.documentElement.scrollWidth <= innerWidth'),id+' at '+w);
+        const outside=await ev('Array.from(document.querySelectorAll("#app button,#app input:not([type=file])")).some(el=>{const b=el.getBoundingClientRect();return b.width && (b.right>innerWidth+1 || b.left< -1)})');
+        assert.equal(outside,false,id+' controls at '+w);
+        if(id==='me'){
+          for(const cover of ['peaks','waves','orbit']){
+            await click('input[name="profile-cover"][value="'+cover+'"]');
+            assert.equal(await ev('document.querySelector(".profile-banner").dataset.cover'),cover);
+          }
+          await click('input[name="profile-cover"][value="peaks"]');
+          if(w===390 || w===1440)await shot('decorated-profile-'+w);
+        }
+        await click('#back-today');
+      }
+    }
+    await page('Page.reload'); await wait('document.querySelector("#to-me")'); await click('#to-me');
+    assert.equal(await ev('document.querySelector(".profile-banner").dataset.cover'),'peaks');
+    await click('#back-today');
   });
 
   await check('Responsive viewports and keyboard focus', async () => {

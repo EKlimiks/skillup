@@ -54,7 +54,7 @@ function screenOnboarding() {
       <h1 class="ob__h">Как это работает</h1>
       <div class="ob__cards">
         ${cards.map((c, i) => `<div class="ob__card" style="animation-delay:${i * 90}ms">
-          <span class="ob__ico">${c[0]}</span>
+          <span class="ob__ico">${uiIcon(c[0])}</span>
           <b>${c[1]}</b>
           <span>${c[2]}</span>
         </div>`).join('')}
@@ -93,7 +93,7 @@ function screenOnboarding() {
     <div class="ob__skills">
       ${SKILLS.map((s) => `<button class="ob__skill ${obPicked.includes(s.id) ? 'is-on' : ''}"
           data-pick="${s.id}" aria-pressed="${obPicked.includes(s.id)}">
-        <span class="ob__sico" style="background:${s.color}22;color:${s.color}">${s.icon}</span>
+        <span class="ob__sico" style="background:${s.color}22;color:${s.color}">${uiIcon(s.icon)}</span>
         <span class="ob__sname">${esc(s.name)}</span>
         <span class="ob__scheck">${obPicked.includes(s.id) ? '✓' : ''}</span>
       </button>`).join('')}
@@ -152,7 +152,7 @@ let authBusy = false;
 function screenAuth() {
   const isLogin = authMode === 'login';
   return `<div class="ob auth">
-    <div class="auth__brand"><span class="brand-mark" aria-hidden="true">↗</span>SkillUp</div>
+    <div class="auth__brand"><span class="brand-mark" aria-hidden="true"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="ui-icons.svg#trending-up"></use></svg></span>SkillUp</div>
     <h1 class="ob__h" tabindex="-1">${isLogin ? 'Вход в SkillUp' : 'Создать аккаунт'}</h1>
     <p class="ob__lead2">${isLogin
       ? 'Войдите, чтобы открыть уроки и свой прогресс.'
