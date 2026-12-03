@@ -1709,13 +1709,13 @@ const SKILLS = [
 
 /* Ежедневные задания: выбираются на день, выполняются сегодня. */
 const QUESTS = [
-  { id: 'q-cards', icon: '▤', text: 'Дать {n} ответов', need: 12, xp: 40 },
-  { id: 'q-lesson', icon: '↗', text: 'Пройти новый урок', need: 1, xp: 60 },
-  { id: 'q-perfect', icon: '↗', text: 'Ответить верно 8 раз подряд', need: 8, xp: 50 },
-  { id: 'q-skill', icon: '⌘', text: 'Позаниматься двумя навыками', need: 2, xp: 45 },
-  { id: 'q-minutes', icon: '◷', text: 'Позаниматься 10 минут', need: 10, xp: 45 },
-  { id: 'q-nomiss', icon: '◎', text: 'Пройти урок без ошибок', need: 1, xp: 70 },
-  { id: 'q-focus', icon: '◷', text: 'Завершить фокус-сессию', need: 1, xp: 50 },
+  { id: 'q-cards', icon: '▤', text: 'Дать {n} ответов', need: 12, xp: 6 },
+  { id: 'q-lesson', icon: '↗', text: 'Пройти новый урок', need: 1, xp: 10 },
+  { id: 'q-perfect', icon: '↗', text: 'Ответить верно 8 раз подряд', need: 8, xp: 8 },
+  { id: 'q-skill', icon: '⌘', text: 'Позаниматься двумя навыками', need: 2, xp: 7 },
+  { id: 'q-minutes', icon: '◷', text: 'Позаниматься 10 минут', need: 10, xp: 7 },
+  { id: 'q-nomiss', icon: '◎', text: 'Пройти урок без ошибок', need: 1, xp: 12 },
+  { id: 'q-focus', icon: '◷', text: 'Завершить фокус-сессию', need: 1, xp: 8 },
 ];
 
 /* Достижения: у каждого условие проверяется на событиях приложения. */

@@ -1,7 +1,7 @@
 # SkillUp API
 
 API SkillUp для регистрации, входа, хранения прогресса,
-синхронизации между устройствами и недельной лиги.
+синхронизации между устройствами.
 
 Стек — **Laravel 12, Sanctum и MySQL/MariaDB**. Для локального запуска
 и тестов можно использовать SQLite.
@@ -28,7 +28,7 @@ GET    /api/health            доступность API и базы данны�
 GET    /api/skillup/progress   вернуть прогресс
 PUT    /api/skillup/progress   сохранить прогресс
 POST   /api/skillup/merge      объединить локальный и серверный прогресс
-GET    /api/skillup/league     недельная лига
+GET    /api/skillup/league     закрытый маршрут (410)
 DELETE /api/skillup/account    удалить аккаунт и все данные
 ```
 

@@ -42,7 +42,7 @@ function blank() {
     lastActive: null,
     freezes: 2,
     gems: 0,
-    /* опыт по дням — для лиги недели */
+    /* опыт по дням для личной статистики */
     xpDays: {},
     /* секретные достижения: время занятий и ошибки по дням */
     lateSessions: 0,
@@ -131,9 +131,7 @@ function resetLocalProgress() {
 
 /** Сколько опыта нужно, чтобы перейти с уровня n на следующий. */
 function xpForLevel(n) {
-  /* Медленная кривая: каждый следующий уровень стоит на 200 XP дороже,
-     поэтому «прокачаться» за пару занятий не получится. */
-  return 300 + (n - 1) * 200;
+  return Math.min(500, 220 + (n - 1) * 70);
 }
 
 /** Текущий уровень и прогресс внутри него. */
@@ -151,7 +149,7 @@ function levelInfo(xp) {
 function addXp(n) {
   const before = levelInfo(S.xp).level;
   S.xp += n;
-  /* опыт по дням нужен для лиги недели */
+  /* опыт по дням для личной статистики */
   const d = today();
   S.xpDays[d] = (S.xpDays[d] || 0) + n;
   const after = levelInfo(S.xp).level;
@@ -167,11 +165,13 @@ function addGems(n) {
 }
 
 /** Завершённая фокус-сессия: опыт, минуты, гемы, статистика. */
+const focusXp = minutes => Math.ceil(minutes / 2);
+
 function completeFocus(minutes) {
   S.lastActive = today();
   S.stats.focusCount = (S.stats.focusCount || 0) + 1;
   S.stats.focusMinutes = (S.stats.focusMinutes || 0) + minutes;
-  addXp(minutes * 4);
+  addXp(focusXp(minutes));
   addGems(5);
   addMinutes(minutes);
   questProgress('q-focus', 1);
@@ -195,6 +195,7 @@ function review(cardId, q, skillId) {
   /* карточка новая — до этого её ещё не проходили */
   const c = S.cards[cardId] || { ef: 2.5, interval: 0, due: 0, reps: 0, lapses: 0 };
   const isNew = !c.reps && !c.lapses;
+  const answerXp = isNew || c.due <= Date.now() ? 3 : c.reps === 0 ? 1 : 0;
 
   if (q < 3) {
     /* ошибся — карточка возвращается в самое начало */
@@ -229,7 +230,7 @@ function review(cardId, q, skillId) {
     /* гемы — только за новые карточки: повторение уже пройденного
        не должно превращаться в бесконечный источник валюты */
     if (isNew) addGems(1);
-    addXp(5);            // опыт за верный ответ — сразу, как в Duolingo
+    addXp(answerXp);
   } else {
     S.stats.wrong++;
     S.combo = 0;
@@ -391,7 +392,7 @@ function checkAchievements() {
     }
     if (ok) {
       S.achievements[a.id] = Date.now();
-      addXp(50);
+      addXp(8);
       toast(`Достижение: ${a.name}`, 'ach');
     }
   }
@@ -412,7 +413,7 @@ function completeLesson(lessonId, wrong, minutes) {
   if (wrong === 0) S.perfectDays[d] = (S.perfectDays[d] || 0) + 1;
   S.minutes[d] = (S.minutes[d] || 0) + minutes;
 
-  if (first) addXp(40);
+  if (first) addXp(18);
   /* опыт за сами ответы начисляется в review() по каждому верному —
      здесь добавляем только бонус за прохождение урока */
   if (first) addGems(10);   // гемы только за первое прохождение урока

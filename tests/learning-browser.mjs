@@ -12,7 +12,6 @@ await mkdir(out, { recursive: true });
 const root = fileURLToPath(new URL('../skillup/', import.meta.url));
 const accounts = new Map();
 const tokens = new Map();
-let league = 'ok';
 let lag = 0;
 let staleOnce = false;
 let mergeCount = 0;
@@ -53,11 +52,6 @@ const server = createServer(async (req, res) => {
   const account = tokens.get(req.headers.authorization?.split(' ')[1]);
   if (!account) return json(res, { message: 'Войдите в аккаунт' }, 401);
   if (path === '/api/auth/logout') return json(res, { ok: true });
-  if (path === '/api/skillup/league') {
-    if (league === 'delay') await sleep(250);
-    if (league === 'error') return json(res, { message: 'Лига временно недоступна' }, 503);
-    return json(res, { board: league === 'empty' ? [] : [{ name: account.user.name, xp: 55, me: true }] });
-  }
   if (path === '/api/skillup/account' && req.method === 'DELETE') {
     accounts.delete(account.user.email);
     return json(res, { ok: true });
@@ -232,7 +226,7 @@ try {
     await click('[data-skill="english"]');
     assert.equal(await ev('mapSkill'), 'english');
     await click('[data-tab="stats"]');
-    assert(await has('.heat'));
+    assert(await has('.activity-chart'));
     await click('[data-tab="awards"]');
     assert(await has('.awards'));
     await click('[data-tab="skills"]');
@@ -375,7 +369,7 @@ try {
   await check('Profile navigation, goal, sound, notifications and installation', async () => {
     await click('#to-me');
     await click('#to-stats');
-    assert(await has('.heat'));
+    assert(await has('.activity-chart'));
     await click('[data-tab="today"]');
     await click('#to-me');
     await click('#to-awards');
@@ -406,22 +400,31 @@ try {
     await click('#to-me');
   });
 
-  await check('League error, retry, empty and populated states, back to profile', async () => {
-    league = 'delay';
-    await click('#to-league');
-    assert(await ev('document.querySelector("#league-refresh").disabled'));
-    await wait('document.querySelector(".lg__row")');
-    league = 'error';
-    await click('#league-refresh');
-    await wait('document.body.innerText.includes("Лига временно недоступна")');
-    league = 'empty';
-    await click('#league-refresh');
-    await wait('document.body.innerText.includes("Пока в лиге пусто")');
-    league = 'ok';
-    await click('#league-refresh');
-    await wait('document.querySelector(".lg__row.is-me")');
-    await click('#back-league');
-    assert(await has('#sync-now'));
+  await check('Arcade: wallet, duplicate letters, round persistence, both games', async () => {
+    assert(!(await has('#to-league')));
+    await click('[data-tab="today"]');
+    await click('#to-word');
+    const before = await ev('S.gems');
+    assert(before >= 4);
+    await click('#word-hint');
+    assert.equal(await ev('S.gems'), before-4);
+    assert(!(await has('#word-hint')));
+    assert.deepEqual(await ev('wordMarks("масса","ааааа")'), ['absent','exact','absent','absent','exact']);
+    const target = await ev('WORDS[S.arcade.word.id][0]');
+    await click('#back-today'); await click('#to-word');
+    await input('#word-input', target);
+    await ev('document.querySelector("#word-form").requestSubmit()');
+    assert(await has('#word-new'));
+    await click('#word-new');
+    assert.notEqual(await ev('WORDS[S.arcade.word.id][0]'), target);
+    await click('#back-today'); await click('#to-math');
+    for(let i=0;i<5;i++){
+      await input('#math-input',String(await ev('S.arcade.math.tasks[S.arcade.math.index].answer')));
+      await ev('document.querySelector("#math-form").requestSubmit()');
+      await click('#math-next');
+    }
+    assert(await ev('document.body.innerText.includes("Верно 5 из 5")'));
+    await click('#math-new'); await click('#back-today'); await click('#to-me');
   });
 
   await check('Export and import preserve valid data and reject invalid files', async () => {
@@ -481,8 +484,8 @@ try {
   await check('Offline reload and dirty state sync on reconnect', async () => {
     await wait('navigator.serviceWorker.controller');
     const cache = await ev('caches.keys()');
-    assert(cache.includes('skillup-v7'));
-    const urls = await ev('caches.open("skillup-v7").then(c=>c.keys()).then(r=>r.map(i=>i.url))');
+    assert(cache.includes('skillup-v8'));
+    const urls = await ev('caches.open("skillup-v8").then(c=>c.keys()).then(r=>r.map(i=>i.url))');
     assert(urls.some((url) => url.endsWith('/study.js')));
     assert(urls.every((url) => !url.includes('/api/')));
     await click('#back-today');

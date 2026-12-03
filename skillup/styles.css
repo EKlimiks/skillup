@@ -595,3 +595,15 @@ body[data-page="study"] #app { max-width: 730px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
+
+.word-board { display:grid; gap:5px; max-width:295px; margin:16px auto; }
+.word-row { display:grid; grid-template-columns:repeat(5,1fr); gap:5px; }
+.letter { position:relative; display:grid; place-items:center; aspect-ratio:1.15; border:1px solid var(--line); border-radius:8px; background:var(--card); font-size:1.35rem; font-weight:750; text-transform:uppercase; }
+.letter.exact { background:#29583e; color:white; }
+.letter.near { background:#61451b; color:white; }
+.letter.absent { background:var(--card2); color:var(--muted); }
+.letter small { position:absolute; bottom:1px; right:4px; font-size:.65rem; }
+.activity-chart { display:grid; grid-template-columns:repeat(7,1fr); gap:6px; text-align:center; }
+.activity-day { display:grid; justify-items:center; gap:5px; font-size:.85rem; }
+.activity-track { height:76px; width:min(24px,70%); background:var(--card2); border-radius:6px; display:flex; align-items:flex-end; overflow:hidden; }
+.activity-track i { width:100%; background:var(--accent); border-radius:4px; }

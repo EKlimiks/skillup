@@ -303,8 +303,7 @@ const run = async () => {
   check('пустые словари возвращаются объектами',
     chests !== null && typeof chests === 'object' && !Array.isArray(chests))
   const league = await call('GET', '/skillup/league', { token })
-  check('лига учитывает сегодняшние очки, игнорирует будущие', league.status === 200
-    && league.json?.board?.find((entry) => entry.me)?.xp === 40)
+  check('недельная лига закрыта', league.status === 410)
 
   const wallet = await call('PUT', '/skillup/progress', {
     token, body: {

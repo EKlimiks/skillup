@@ -4,7 +4,7 @@ const STUDY_FORMAT = 2;
 const PRACTICE_SIZE = 10;
 
 function newSession(queue, isLesson = false) {
-  return { queue, index: 0, correct: 0, wrong: 0, gems: 0, startedAt: Date.now(), isLesson };
+  return { queue, index: 0, correct: 0, wrong: 0, earnedXp: 0, gems: 0, startedAt: Date.now(), isLesson };
 }
 
 function startSession(nextId) {
@@ -98,9 +98,9 @@ function shuffledIndices(length) {
 function gradeAnswer(ok, picked) {
   if (session.answer) return;
   const item = session.queue[session.index];
+  const xpBefore = S.xp, gemsBefore = S.gems;
   if (ok) {
     session.correct++;
-    if (!S.cards[item.id]) session.gems++;
     snd.ok();
   } else {
     session.queue.push(item);
@@ -113,6 +113,8 @@ function gradeAnswer(ok, picked) {
     } else session.skipped = (session.skipped || 0) + 1;
   }
   if (picked !== null) review(item.id, ok ? 4 : 1, item.skill.id);
+  session.earnedXp = (session.earnedXp || 0) + S.xp - xpBefore;
+  session.gems += S.gems - gemsBefore;
   session.answer = { ok, picked };
   render();
   document.getElementById('next').focus({ preventScroll: true });
@@ -227,11 +229,11 @@ function finishSession() {
   if (session.finished) return;
   const minutes = Math.max(1, Math.round((Date.now() - session.startedAt) / 60000));
   const lessonId = session.isLesson ? session.queue[0].lesson.id : null;
-  const first = lessonId && !S.lessons[lessonId];
+  const xpBefore = S.xp, gemsBefore = S.gems;
   if (lessonId) completeLesson(lessonId, session.wrong + (session.skipped || 0), minutes);
   else addMinutes(minutes);
-  session.finished = { minutes, xp: session.correct * 5 + (first ? 40 : 0),
-    gems: (session.gems || 0) + (first ? 10 : 0) };
+  session.finished = { minutes, xp: (session.earnedXp ?? session.correct * 5) + S.xp - xpBefore,
+    gems: (session.gems || 0) + S.gems - gemsBefore };
 }
 
 function clearExercise() {

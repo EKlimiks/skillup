@@ -120,6 +120,11 @@ function screenToday() {
         </div>
       </section>
 
+      <section><h2 class="sect">Игровая пауза</h2><div class="quick-actions">
+        <button class="card--mapbtn" id="to-word"><span class="mapbtn__ico" aria-hidden="true">А</span><span class="mapbtn__body"><b>Пять букв</b><i>Угадайте слово по значению</i></span></button>
+        <button class="card--mapbtn" id="to-math"><span class="mapbtn__ico" aria-hidden="true">±</span><span class="mapbtn__body"><b>Счёт в уме</b><i>Пять примеров без таймера</i></span></button>
+      </div></section>
+
       <div class="quick-actions">
         <button class="card--mapbtn" id="to-map">
           <span class="mapbtn__ico" aria-hidden="true">⌘</span>
@@ -229,92 +234,29 @@ function screenSkills() {
 /* ─────────────── экран «Статистика» ─────────────── */
 
 function screenStats() {
-  const cells = heatmap(18);
+  const dates = Array.from({length:7}, (_,i)=>daysAgo(6-i));
+  const counts = dates.map(date=>S.days[date] || 0);
+  const max = Math.max(1,...counts);
   const total = S.stats.totalAnswers;
-  const acc = total ? Math.round((S.stats.correct / total) * 100) : 0;
-  const lv = levelInfo(S.xp);
-
-  const heat = cells.map((c) => {
-    const lvl = c.count === 0 ? 0 : c.count < 6 ? 1 : c.count < 14 ? 2 : c.count < 26 ? 3 : 4;
-    return `<i class="cell cell--${c.future ? 'x' : lvl}" title="${c.date}: ${c.count}"></i>`;
+  const level = levelInfo(S.xp);
+  const bars = dates.map((date,i)=>{
+    const day = new Date(date+'T12:00:00').toLocaleDateString('ru',{weekday:'short'});
+    return `<div class="activity-day" title="${date}"><b>${counts[i]}</b><div class="activity-track"><i style="height:${100*counts[i]/max}%"></i></div><span>${day}</span></div>`;
   }).join('');
-
-  return `<h1 class="h1">Статистика</h1>
-  <div class="grid2">
-    ${statCard(total, 'всего ответов')}
-    ${statCard(acc + '%', 'правильных')}
-    ${statCard(S.stats.lessonsDone, 'уроков пройдено')}
-    ${statCard(activeDays(), 'дней занятий')}
-    ${statCard(lv.level, 'уровень')}
-  </div>
-
-  <h2 class="sect">Активность за 18 недель</h2>
-  <div class="card card--pad">
-    <div class="heat">${heat}</div>
-    <div class="heat__legend">
-      <span>меньше</span>
-      <i class="cell cell--0"></i><i class="cell cell--1"></i><i class="cell cell--2"></i>
-      <i class="cell cell--3"></i><i class="cell cell--4"></i>
-      <span>больше</span>
-    </div>
-  </div>
-
-  <h2 class="sect">Карточки по уровням</h2>
-  <div class="card card--pad">${cardBreakdown()}</div>
-
-  <h2 class="sect">Сравнение недель</h2>
-  <div class="card card--pad">${weekCompare()}</div>`;
-}
-
-/**
- * Сравнение текущей недели с прошлой: видно, стало ли заниматься
- * больше или наступил спад.
- */
-function weekCompare() {
-  const now = new Date();
-  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
-
-  const sum = (from, days) => {
-    let n = 0;
-    for (let i = 0; i < days; i++) {
-      const d = new Date(from);
-      d.setDate(d.getDate() + i);
-      n += S.days[dayKey(d)] || 0;
-    }
-    return n;
-  };
-
-  const thisWeek = sum(monday, 7);
-  const lastMonday = new Date(monday);
-  lastMonday.setDate(lastMonday.getDate() - 7);
-  const lastWeek = sum(lastMonday, 7);
-
-  const diff = thisWeek - lastWeek;
-  const pct = lastWeek === 0 ? (thisWeek > 0 ? 100 : 0) : Math.round((diff / lastWeek) * 100);
-  const max = Math.max(thisWeek, lastWeek, 1);
-
-  return `<div class="wk">
-    <div class="wk__row">
-      <span class="wk__k">Эта неделя</span>
-      <span class="wk__bar"><i style="width:${(thisWeek / max) * 100}%"></i></span>
-      <b class="wk__v">${thisWeek}</b>
-    </div>
-    <div class="wk__row">
-      <span class="wk__k">Прошлая</span>
-      <span class="wk__bar wk__bar--dim"><i style="width:${(lastWeek / max) * 100}%"></i></span>
-      <b class="wk__v">${lastWeek}</b>
-    </div>
-  </div>
-  <div class="wk__res ${diff > 0 ? 'up' : diff < 0 ? 'down' : ''}">
-    ${lastWeek === 0 && thisWeek === 0
-      ? 'Пока нет данных за эти недели'
-      : diff > 0
-        ? `На ${diff} ${plural(diff, 'ответ', 'ответа', 'ответов')} больше, чем на прошлой неделе (+${pct}%)`
-        : diff < 0
-          ? `На ${-diff} ${plural(-diff, 'ответ', 'ответа', 'ответов')} меньше, чем на прошлой неделе`
-          : 'Столько же, сколько на прошлой неделе'}
-  </div>`;
+  return `<h1 class="h1">Моя статистика</h1>
+    <section class="card card--pad"><h2>Последние 7 дней</h2>
+      <p>${counts.reduce((a,b)=>a+b,0)} ответов · ${dates.reduce((sum,d)=>sum+(S.xpDays[d]||0),0)} XP</p>
+      <div class="activity-chart">${bars}</div>
+    </section>
+    <h2 class="sect">За всё время</h2><div class="grid2">
+      ${statCard(total ? Math.round(S.stats.correct/total*100)+'%' : '—','точность · '+S.stats.correct+' из '+total)}
+      ${statCard(Object.keys(S.lessons).length+' / 30','пройдено уроков')}
+      ${statCard(activeDays(),'дней с ответами')}
+      ${statCard(S.xp,'XP · уровень '+level.level)}
+    </div><h2 class="sect">Прогресс по навыкам</h2><div class="card card--pad">${SKILLS.map(skill=>{
+      const done=skillProgress(skill).lessonsDone;
+      return `<div class="bd"><span class="bd__k">${esc(skill.name)}</span><span class="bd__bar"><i style="width:${done*20}%"></i></span><b>${done}/5</b></div>`;
+    }).join('')}</div>`;
 }
 
 function statCard(value, label) {
@@ -452,12 +394,6 @@ function screenMe() {
     </p>
   </div>
 
-  <h2 class="sect">Лига недели</h2>
-  <div class="card card--pad">
-    <p class="muted-note" style="margin:0 0 12px">Соревнование по опыту за неделю. Нужен аккаунт — таблица считается на сервере между всеми игроками.</p>
-    <button class="btn btn--ghost" id="to-league">Открыть лигу</button>
-  </div>
-
   <h2 class="sect">О приложении</h2>
   <div class="card card--pad muted-note">
     <p style="margin:0 0 10px"><b style="color:var(--text)">SkillUp</b> — короткие уроки
@@ -500,8 +436,8 @@ function render() {
     return;
   }
 
-  if (screen === 'league') {
-    app.innerHTML = screenLeague();
+  if (screen === 'word' || screen === 'math') {
+    app.innerHTML = screen === 'word' ? wordScreen() : mathScreen();
     bind();
   } else if (screen === 'focus') {
     app.innerHTML = screenFocus();
@@ -570,6 +506,7 @@ function bind() {
   });
 
   bindStudy(on);
+  bindGames(on);
 
   on('#goal', 'input', (e) => {
     S.settings.goal = Number(e.target.value);
@@ -729,15 +666,6 @@ function bind() {
     render();
   });
 
-  /* ── лига ── */
-  on('#to-league', 'click', () => {
-    screen = 'league'; loadLeague();
-  });
-  on('#league-refresh', 'click', loadLeague);
-  on('#back-league', 'click', () => {
-    screen = null; tab = 'me'; render();
-  });
-
   /* Выгрузка прогресса файлом: если человек захочет перенести его
      вручную или просто сохранить копию */
   on('#export', 'click', () => {
@@ -803,7 +731,7 @@ setInterval(() => {
     focusState.left = 0;
     completeFocus(focusState.minutes);
     snd.level();
-    toast(`Фокус завершён: +${focusState.minutes * 4} XP`, 'quest');
+    toast(`Фокус завершён: +${focusXp(focusState.minutes)} XP`, 'quest');
     if (screen === 'focus') render();
     return;
   }
@@ -831,7 +759,7 @@ function screenFocus() {
 
   return `<button class="icon back" id="back-today" aria-label="На главную">‹</button>
   <h1 class="h1">Режим фокусировки</h1>
-  <p class="lead">${m} минут на одну задачу. За завершение — ${m * 4} XP и 5 гемов.</p>
+  <p class="lead">${m} минут на одну задачу. За завершение — ${focusXp(m)} XP и 5 гемов.</p>
 
   <div class="focus__ring">
     ${progressRing(percent, 230, 12, 'var(--accent)')}
@@ -900,62 +828,6 @@ function lastWeekSummary() {
     lessons += Object.values(S.lessons).filter((v) => v === k).length;
   }
   return { answers, minutes, lessons };
-}
-
-  /* ─────────────── лига недели ─────────────── */
-
-let leagueData = null;
-let leagueRequest = 0;
-
-function screenLeague() {
-  return `<button class="icon back" id="back-league" aria-label="В профиль">‹</button>
-  <h1 class="h1">Лига недели</h1>
-  <p class="lead">Места в таблице определяет опыт, набранный с понедельника.</p>
-  ${leagueData === null
-    ? '<div class="card card--pad" role="status">Загружаем таблицу…</div>'
-    : leagueData.error
-      ? `<div class="card card--pad" role="status">${esc(leagueData.error)}</div>`
-      : leagueRows()}
-  <button class="btn btn--quiet" id="league-refresh" ${leagueData === null ? 'disabled' : ''}>Обновить</button>`;
-}
-
-function leagueRows() {
-  const board = (leagueData && leagueData.board) || [];
-  if (!board.length) {
-    return `<div class="card card--pad"><p class="muted-note" style="margin:0">Пока в лиге пусто — наберите опыт, чтобы появиться в таблице.</p></div>`;
-  }
-  const medals = ['🥇', '🥈', '🥉'];
-  const rows = board.slice(0, 20).map((u, i) => `
-    <div class="lg__row ${u.me ? 'is-me' : ''}">
-      <span class="lg__pos">${i < 3 ? medals[i] : (i + 1)}</span>
-      <span class="lg__name">${esc(u.name)}${u.me ? ' <i>(вы)</i>' : ''}</span>
-      <b class="lg__xp">${esc(u.xp)} XP</b>
-    </div>`).join('');
-  return `<div class="card card--pad lg">
-    <div class="lg__head">Игрок · опыт за неделю</div>
-    ${rows}
-  </div>`;
-}
-
-async function loadLeague() {
-  const request = ++leagueRequest;
-  const token = auth?.token;
-  leagueData = null;
-  render();
-  let result;
-  try {
-    result = await req('/skillup/league');
-  } catch (e) {
-    result = { error: e.message };
-  }
-  if (request !== leagueRequest || screen !== 'league') return;
-  if (auth?.token === token) {
-    leagueData = result;
-    render();
-  } else if (!loggedIn()) {
-    screen = null;
-    render();
-  }
 }
 
 /* ─────────────── запуск ─────────────── */

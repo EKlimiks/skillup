@@ -270,57 +270,9 @@ class SkillupController extends Controller
         return $removed;
     }
 
-    /**
-     * Лига недели: сколько опыта набрал каждый игрок с понедельника.
-     *
-     * Опыт по дням приложение хранит в прогрессе под ключом xpDays
-     * (дата → опыт). Сервер складывает присланные значения за прошедшие
-     * дни текущей недели и за сегодня.
-     */
-    public function league(Request $request): JsonResponse
+    /** Старые клиенты могут обращаться к снятому с публикации рейтингу. */
+    public function league(): JsonResponse
     {
-        $today = now()->toDateString();
-        $monday = now()->startOfWeek(Carbon::MONDAY)->toDateString();
-
-        $rows = DB::table('skillup_progress')
-            ->join('users', 'users.id', '=', 'skillup_progress.user_id')
-            ->select('skillup_progress.user_id', 'skillup_progress.progress', 'users.name')
-            ->orderBy('skillup_progress.user_id')
-            ->cursor();
-
-        $me = (int) $request->user()->id;
-        $board = [];
-        foreach ($rows as $row) {
-            $progress = json_decode((string) $row->progress, true);
-            if (! is_array($progress)) {
-                continue;
-            }
-            $xpDays = $progress['xpDays'] ?? [];
-            if (! is_array($xpDays)) {
-                continue;
-            }
-            $sum = 0;
-            foreach ($xpDays as $date => $xp) {
-                if (is_string($date) && $date >= $monday && $date <= $today && is_numeric($xp)) {
-                    $sum += max(0, (int) $xp);
-                }
-            }
-            if ($sum <= 0) {
-                continue;
-            }
-            $board[] = [
-                'name' => $row->name ?: 'Игрок',
-                'xp' => $sum,
-                'me' => (int) $row->user_id === $me,
-            ];
-        }
-
-        usort($board, static fn (array $a, array $b) => $b['xp'] <=> $a['xp']);
-
-        return response()->json([
-            'ok' => true,
-            'week_start' => $monday,
-            'board' => array_slice($board, 0, 50),
-        ]);
+        return response()->json(['message' => 'Недельная лига закрыта.'], 410);
     }
 }
