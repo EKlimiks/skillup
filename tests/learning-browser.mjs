@@ -665,14 +665,14 @@ try {
     await click('#puzzle-new');await click('#back-games');await click('#to-cargo');
     const mask=await ev('(()=>{const r=S.arcade.cargo;for(let m=1;m<64;m++){const t=cargoTotals(r,m);if(t.weight<=r.capacity && t.value===bestCargo(r))return m;}})()');
     for(let i=0;i<6;i++)if(mask&(1<<i))await click('[data-cargo="'+i+'"]');await click('#cargo-check');await click('#puzzle-new');await click('#back-games');
-    await click('#to-lock');await input('#lock-input','111');await ev('document.querySelector("#lock-form").requestSubmit()');assert.equal(await ev('S.arcade.lock.guesses.length'),0);
+    await click('#to-lock');await input('#lock-digit-1','111');await ev('document.querySelector("#lock-form").requestSubmit()');assert.equal(await ev('S.arcade.lock.guesses.length'),0);
     assert.deepEqual(await ev('lockMarks("123","135")'),['exact','moved','absent']);
-    await input('#lock-input','');await click('[data-digit="2"]');
-    assert(await ev(`document.querySelector('[data-digit="2"]').disabled`));
-    await click('#lock-erase');assert.equal(await ev('document.querySelector("#lock-input").value'),'');
-    const code=await ev('S.arcade.lock.code');await input('#lock-input',code==='123'?'456':'123');await ev('document.querySelector("#lock-form").requestSubmit()');
+    await input('#lock-digit-1','2');assert(await ev('document.activeElement.id==="lock-digit-2"'));
+    await input('#lock-digit-2','');await ev('document.querySelector("#lock-digit-2").dispatchEvent(new KeyboardEvent("keydown",{key:"Backspace",cancelable:true}))');
+    assert(await ev('document.activeElement.id==="lock-digit-1" && !document.activeElement.value'));
+    const code=await ev('S.arcade.lock.code');await input('#lock-digit-1',code==='123'?'456':'123');await ev('document.querySelector("#lock-form").requestSubmit()');
     await click('#back-games');await click('#to-lock');assert.equal(await ev('document.querySelectorAll(".lock-log li").length'),1);
-    await input('#lock-input',code);await ev('document.querySelector("#lock-form").requestSubmit()');await click('#puzzle-new');await click('#back-games');
+    await input('#lock-digit-1',code);await ev('document.querySelector("#lock-form").requestSubmit()');await click('#puzzle-new');await click('#back-games');
   });
 
   await check('Responsive viewports and keyboard focus', async () => {

@@ -131,40 +131,71 @@ function lockPanel(r){
       `<span class="lock-cell ${mark}"><b>${guess[j]}</b><small>${labels[mark]}</small></span>`).join('');
     return `<li><small>Ход ${i+1}</small><div>${cells}</div></li>`;
   }).reverse();
-  const pad=[1,2,3,4,5,6].map(n=>`<button type="button" class="digit-key" data-digit="${n}">${n}</button>`).join('');
+  const slots=[1,2,3].map(n=>`<input id="lock-digit-${n}" class="lock-digit" type="text" inputmode="numeric"
+    autocomplete="off" spellcheck="false" aria-label="Цифра ${n} из 3" aria-describedby="lock-error" placeholder="·">`).join('');
   const controls=won?`<p role="status">Замок открыт! Код <b>${r.code}</b>. Ходов: ${r.guesses.length}.</p>${nextRound('Новый код')}`:
-    `<form id="lock-form" class="puzzle-form" novalidate><label for="lock-input">Ваша комбинация</label>
-      <div class="lock-entry"><input id="lock-input" class="ans-input" inputmode="none" autocomplete="off" placeholder="· · ·" maxlength="3" aria-describedby="lock-error${rows.length?' lock-last':''}">
-      <button type="button" class="btn btn--ghost" id="lock-erase" disabled>Стереть</button></div>
-      <div class="digit-pad" role="group" aria-label="Цифры">${pad}</div>
+    `<form id="lock-form" class="puzzle-form" novalidate>
+      <fieldset class="lock-entry"><legend>Ваша комбинация</legend><div class="lock-slots">${slots}</div></fieldset>
       <span id="lock-error" role="status"></span><button class="btn btn--primary" id="lock-check" disabled>Проверить код</button></form>`;
   const latest=rows.length?`<ol id="lock-last" class="lock-log" aria-label="Последняя попытка">${rows[0]}</ol>`:'';
   const history=rows.length>1?`<h2 class="lock-history-title">Предыдущие попытки</h2><ol class="lock-log">${rows.slice(1).join('')}</ol>`:'';
   return latest+controls+history;
 }
 function bindLock(on,r,refresh){
-  const field=document.querySelector('#lock-input');
-  if(!field)return;
-  const keys=document.querySelectorAll('[data-digit]');
-  const check=document.querySelector('#lock-check'),erase=document.querySelector('#lock-erase'),error=document.querySelector('#lock-error');
-  function update(){
-    const guess=field.value;
-    const invalid=/[^1-6]/.test(guess) || new Set(guess).size!==guess.length;
-    const duplicate=r.guesses.includes(guess);
-    error.textContent=invalid?'Используйте разные цифры от 1 до 6.':duplicate?'Этот код уже проверяли. Измените комбинацию.':'';
-    field.setAttribute('aria-invalid',String(invalid||duplicate));
-    check.disabled=guess.length!==3 || invalid || duplicate;
-    erase.disabled=!guess.length;
-    keys.forEach(key=>{key.disabled=guess.includes(key.dataset.digit)||guess.length>=3;});
+  const fields=Array.from(document.querySelectorAll('.lock-digit'));
+  if(!fields.length)return;
+  const check=document.querySelector('#lock-check'),error=document.querySelector('#lock-error');
+  const combination=()=>fields.map(f=>f.value).join('');
+  function focusSlot(index){
+    const field=fields[Math.max(0,Math.min(index,fields.length-1))];
+    field.focus();field.select();
   }
-  keys.forEach(key=>key.onclick=()=>{field.value+=key.dataset.digit;update();});
-  erase.onclick=()=>{field.value=field.value.slice(0,-1);update();};
-  field.oninput=update;
+  function update(message=''){
+    const guess=combination();
+    const reused=r.guesses.includes(guess);
+    const repeated=fields.some(f=>f.value && fields.some(other=>other!==f && other.value===f.value));
+    error.textContent=message || (repeated?'В коде три разные цифры. Замените повтор.':reused?'Этот код уже проверяли. Измените комбинацию.':'');
+    for(const field of fields){
+      const duplicate=field.value && fields.some(other=>other!==field && other.value===field.value);
+      field.setAttribute('aria-invalid',String(!!duplicate || reused));
+    }
+    check.disabled=guess.length!==3 || repeated || reused || !!message;
+  }
+  function insert(text,i){
+    if(!/^[1-6]{1,3}$/.test(text)){
+      update('Введите от одной до трёх цифр от 1 до 6.');return;
+    }
+    const start=text.length===3?0:i;
+    if(start+text.length>fields.length){update('Для вставки двух цифр выберите первую или вторую ячейку.');return;}
+    Array.from(text).forEach((digit,n)=>{fields[start+n].value=digit;});
+    update();focusSlot(start+text.length);
+  }
+  fields.forEach((field,i)=>{
+    field.onfocus=()=>field.select();
+    field.onclick=()=>field.select();
+    field.onpaste=e=>{e.preventDefault();insert(e.clipboardData.getData('text').trim(),i);};
+    field.oninput=e=>{
+      if(!field.value){update();return;}
+      const text=e.data?.length===1?e.data:field.value;
+      field.value='';insert(text,i);
+    };
+    function erasePrevious(e){
+      if(field.value || i===0)return;
+      e.preventDefault();fields[i-1].value='';focusSlot(i-1);update();
+    }
+    field.onbeforeinput=e=>{if(e.inputType==='deleteContentBackward')erasePrevious(e);};
+    field.onkeydown=e=>{
+      if(e.key==='Backspace')erasePrevious(e);
+      if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+        e.preventDefault();focusSlot(i+(e.key==='ArrowLeft'?-1:1));
+      }
+    };
+  });
   on('#lock-form','submit',event=>{
-    event.preventDefault();update();
+    event.preventDefault();
     if(check.disabled)return;
-    const guess=field.value;r.guesses.push(guess);
-    refresh(guess===r.code?'#puzzle-new':'#lock-input');
+    const guess=combination();r.guesses.push(guess);
+    refresh(guess===r.code?'#puzzle-new':'#lock-digit-1');
   });
 }
 function nextRound(label){return '<button class="btn btn--primary" id="puzzle-new">'+label+'</button>';}

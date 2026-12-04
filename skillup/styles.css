@@ -718,15 +718,15 @@ body[data-page="me"] .row + .row { border-top:1px solid var(--line); }
 .arcade-tile {min-height:84px;}
 .arcade-tile:hover,.arcade-entry:hover {border-color:var(--accent);}
 .game-filters {display:flex;gap:6px;flex-wrap:wrap;margin:18px 0;}
-.game-filters button,.digit-key {min-height:44px;background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:6px 12px;}
+.game-filters button {min-height:44px;background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:6px 12px;}
 .game-filters [aria-pressed=true] {background:var(--accent-soft);border-color:var(--accent);font-weight:700;}
 body[data-page="arcade"] #app {max-width:1080px;}
-.lock-entry {display:flex;align-items:stretch;gap:8px;}
-.lock-entry input {width:0;flex:1;text-align:center;letter-spacing:.3em;font:700 1.65rem monospace;}
-.lock-entry .btn {width:auto;margin:0;}
-.digit-pad {display:grid;grid-template-columns:repeat(6,1fr);gap:6px;}
-.digit-key {font-weight:700;padding:5px;}
-.digit-key:disabled {opacity:.48;}
+.lock-entry {border:0;min-width:0;margin:0;padding:0;}
+.lock-entry legend {padding:0;margin-bottom:8px;}
+.lock-slots {display:grid;grid-template-columns:repeat(3,minmax(0,4.2rem));gap:10px;}
+.lock-digit {appearance:none;width:100%;height:3.8rem;border:1px solid var(--line);border-radius:12px;background:var(--card2);color:var(--text);text-align:center;font:700 1.65rem ui-monospace,monospace;}
+.lock-digit:focus {border-color:var(--accent);outline:2px solid var(--accent);outline-offset:2px;}
+.lock-digit[aria-invalid=true] {border-style:dashed;}
 #lock-error:empty {display:none;}
 .lock-history-title {font-size:1.05rem;}
 
@@ -735,7 +735,7 @@ body[data-page="arcade"] #app {max-width:1080px;}
 .lock-cell b {font:700 1.3rem monospace;}
 .lock-log .exact {background:#15523d;color:#dcffed;}
 .lock-log .moved {background:#564019;color:#ffedc8;}
-@media(max-width:380px){.digit-pad {grid-template-columns:repeat(3,1fr);}}
+
 .circuit-meter {display:flex;justify-content:space-between;align-items:center;gap:12px;}
 .circuit-meter strong {color:var(--accent2);font-variant-numeric:tabular-nums;}
 .power-track {height:4px;background:var(--line);border-radius:4px;overflow:hidden;}
