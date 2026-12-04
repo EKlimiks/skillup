@@ -708,13 +708,34 @@ body[data-page="me"] .row + .row { border-top:1px solid var(--line); }
 .profile-upload p,.profile-upload #photo-status:empty {margin:0;}
 @media(min-width:570px){.profile-upload {grid-template-columns:repeat(2,minmax(0,1fr));}.profile-upload p,.profile-upload #photo-status {grid-column:1/-1;}}
 
-.arcade-catalog {align-items:stretch;}
-.circuit-feature {display:flex;align-items:center;justify-content:space-between;gap:12px;grid-column:1/-1;min-width:0;text-align:left;padding:18px 22px;border:1px solid var(--accent);border-radius:var(--radius);background:linear-gradient(112deg,var(--card),var(--accent-soft));color:var(--text);overflow:hidden;}
-.circuit-feature span {display:grid;min-width:0;}
-.circuit-feature small,.circuit-feature i {color:var(--muted);font-style:normal;}
-.circuit-feature b {font:700 clamp(1.7rem,4vw,2.4rem)/1.2 Georgia,serif;margin:3px 0;}
-.circuit-feature svg {flex:none;width:clamp(54px,18%,118px);fill:var(--accent2);stroke:var(--accent);stroke-width:3;}
-.circuit-feature path {fill:none;}
+.arcade-entry,.arcade-tile {display:flex;align-items:center;gap:14px;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:16px;color:var(--text);padding:16px;min-width:0;}
+.arcade-entry {width:100%;margin-block:18px 4px;background:linear-gradient(115deg,var(--accent-soft),var(--card));}
+.arcade-entry span,.arcade-tile span {display:grid;gap:4px;}
+.arcade-entry small,.arcade-tile small {color:var(--muted);font-size:.875rem;line-height:1.35;}
+.arcade-entry .ui-icon:first-child,.arcade-tile .ui-icon {flex:none;box-sizing:content-box;width:22px;height:22px;padding:10px;border-radius:12px;background:var(--accent-soft);color:var(--accent2);}
+.arcade-entry .ui-icon:last-child {margin-inline-start:auto;}
+.arcade-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:10px;}
+.arcade-tile {min-height:84px;}
+.arcade-tile:hover,.arcade-entry:hover {border-color:var(--accent);}
+.game-filters {display:flex;gap:6px;flex-wrap:wrap;margin:18px 0;}
+.game-filters button,.digit-key {min-height:44px;background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:6px 12px;}
+.game-filters [aria-pressed=true] {background:var(--accent-soft);border-color:var(--accent);font-weight:700;}
+body[data-page="arcade"] #app {max-width:1080px;}
+.lock-entry {display:flex;align-items:stretch;gap:8px;}
+.lock-entry input {width:0;flex:1;text-align:center;letter-spacing:.3em;font:700 1.65rem monospace;}
+.lock-entry .btn {width:auto;margin:0;}
+.digit-pad {display:grid;grid-template-columns:repeat(6,1fr);gap:6px;}
+.digit-key {font-weight:700;padding:5px;}
+.digit-key:disabled {opacity:.48;}
+#lock-error:empty {display:none;}
+.lock-history-title {font-size:1.05rem;}
+
+.lock-log li>div {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;}
+.lock-log .lock-cell {display:grid;text-align:center;align-content:center;gap:2px;min-height:62px;background:var(--card2);border-radius:9px;padding:5px;color:var(--muted);}
+.lock-cell b {font:700 1.3rem monospace;}
+.lock-log .exact {background:#15523d;color:#dcffed;}
+.lock-log .moved {background:#564019;color:#ffedc8;}
+@media(max-width:380px){.digit-pad {grid-template-columns:repeat(3,1fr);}}
 .circuit-meter {display:flex;justify-content:space-between;align-items:center;gap:12px;}
 .circuit-meter strong {color:var(--accent2);font-variant-numeric:tabular-nums;}
 .power-track {height:4px;background:var(--line);border-radius:4px;overflow:hidden;}
@@ -737,7 +758,7 @@ body[data-page="me"] .row + .row { border-top:1px solid var(--line); }
 .puzzle-hint summary {cursor:pointer;padding:9px 0;color:var(--accent2);}
 .puzzle-hint p {line-height:2;}
 .lock-log {display:grid;gap:6px;padding:0;list-style:none;margin:0;}
-.lock-log li {display:flex;align-items:center;gap:16px;border-bottom:1px solid var(--line);padding:6px 0;}
+.lock-log li {display:flex;flex-direction:column;align-items:stretch;gap:5px;border-bottom:1px solid var(--line);padding:6px 0;}
 .lock-log b {letter-spacing:.18em;}
 .lock-log span {font-size:.875rem;color:var(--muted);}
 .topbar__me {padding:0;overflow:hidden;flex-shrink:0;}

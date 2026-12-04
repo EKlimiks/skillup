@@ -167,18 +167,11 @@ function screenToday() {
         </div>
       </section>
 
-      <section aria-labelledby="arcade-title"><h2 class="sect" id="arcade-title">Игровая пауза</h2>
-        <div class="quick-actions arcade-catalog">
-          <button class="circuit-feature" id="to-circuit"><span><small>Логика · 4 × 4</small><b>Энергосеть</b><i>Дайте ток всем 16 узлам</i></span>
-            <svg viewBox="0 0 124 76" aria-hidden="true"><path d="M0 56h25V25h35v32h32V12h32 M26 56h33v16 M60 25V5"/><g><circle cx="25" cy="56" r="4"/><circle cx="60" cy="25" r="4"/><circle cx="92" cy="57" r="4"/><circle cx="92" cy="12" r="4"/></g></svg></button>
-          ${[
-            ['word','grid-2x2','Пять букв','Слово по значению'],['math','calculator','Счёт в уме','Проценты, дроби и квадраты'],
-            ['pairs','flask-conical','Химические пары','Элементы и их символы'],['series','chart-no-axes-combined','Продолжи ряд','Числовые закономерности'],
-            ['bits','sliders-horizontal','Двоичный пульт','Восемь разрядов одного байта'],['algorithm','workflow','Собери алгоритм','Порядок выполнения команд'],
-            ['cipher','keyboard','Шифровальщик','Сообщение со сдвигом'],['cargo','layers','Грузовой отсек','Лучшая загрузка по весу и цене'],
-            ['lock','lock-keyhole','Кодовый замок','Три цифры и логика исключения'],
-          ].map(([id,icon,name,desc])=>`<button class="card--mapbtn" id="to-${id}"><span class="mapbtn__ico"><svg class="ui-icon" aria-hidden="true"><use href="ui-icons.svg#${icon}"></use></svg></span><span class="mapbtn__body"><b>${name}</b><i>${desc}</i></span></button>`).join('')}
-        </div></section>
+      <button class="arcade-entry" id="open-games">
+        <svg class="ui-icon" aria-hidden="true"><use href="ui-icons.svg#grid-2x2"></use></svg>
+        <span><b>Игровая пауза</b><small>Выбрать игру · 10 игр</small></span>
+        <svg class="ui-icon" aria-hidden="true"><use href="ui-icons.svg#chevron-right"></use></svg>
+      </button>
 
       <div class="quick-actions">
         <button class="card--mapbtn" id="to-map">
@@ -509,7 +502,9 @@ function render() {
     return;
   }
 
-  if (Object.hasOwn(EXTRA_GAMES,screen)) {
+  if (screen==='arcade') {
+    app.innerHTML=arcadeMenu();bind();
+  } else if (Object.hasOwn(EXTRA_GAMES,screen)) {
     app.innerHTML=extraGameScreen();bind();
   } else if (['word','math','pairs','series','bits','algorithm'].includes(screen)) {
     const games = {word:wordScreen, math:mathScreen, pairs:pairsScreen, series:seriesScreen,bits:bitsScreen,algorithm:algorithmScreen};
@@ -587,6 +582,13 @@ function bind() {
   bindPuzzleGames(on);
   bindLogicGames(on);
   bindExtraGames(on);
+  on('#open-games','click',()=>{arcadeCategory='Все';screen='arcade';render();document.querySelector('#arcade-heading').focus();});
+  on('#back-games','click',()=>{
+    const game=screen;screen='arcade';render();document.querySelector('#to-'+game)?.focus();
+  });
+  document.querySelectorAll('[data-category]').forEach(button=>button.onclick=()=>{
+    arcadeCategory=button.dataset.category;render();document.querySelector('[data-category][aria-pressed=true]').focus();
+  });
 
   /* загрузка прогресса из файла — перенос между устройствами без аккаунта */
   on('#import', 'click', () => {
@@ -637,7 +639,11 @@ function bind() {
   on('#to-auth', 'click', () => { screen = 'auth'; authMode = 'login'; render(); });
   on('#to-me', 'click', () => { tab = 'me'; render(); });
   on('#to-map', 'click', () => { tab = 'map'; render(); });
-  on('#back-today', 'click', () => { screen = null; tab = 'today'; render(); });
+  on('#back-today', 'click', () => {
+    const fromMenu=screen==='arcade';
+    screen=null;tab='today';render();
+    if(fromMenu)document.querySelector('#open-games')?.focus();
+  });
   on('#to-focus', 'click', () => { screen = 'focus'; render(); });
 
   /* ── фокус ── */

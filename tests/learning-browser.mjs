@@ -405,7 +405,7 @@ try {
   await check('Arcade: wallet, duplicate letters, round persistence, both games', async () => {
     assert(!(await has('#to-league')));
     await click('[data-tab="today"]');
-    await click('#to-word');
+    await click('#open-games');await click('#to-word');
     const before = await ev('S.gems');
     assert(before >= 4);
     await click('#word-hint');
@@ -413,7 +413,7 @@ try {
     assert(!(await has('#word-hint')));
     assert.deepEqual(await ev('wordMarks("масса","ааааа")'), ['absent','exact','absent','absent','exact']);
     const target = await ev('WORDS[S.arcade.word.id][0]');
-    await click('#back-today'); await click('#to-word');
+    await click('#back-games'); await click('#to-word');
     await input('#word-input','щщщщщ');
     await ev('document.querySelector("#word-form").requestSubmit()');
     assert.equal(await ev('S.arcade.word.guesses.length'),0);
@@ -426,7 +426,7 @@ try {
     assert(await has('#word-new'));
     await click('#word-new');
     assert.notEqual(await ev('WORDS[S.arcade.word.id][0]'), target);
-    await click('#back-today'); await click('#to-math');
+    await click('#back-games'); await click('#to-math');
     for(let i=0;i<5;i++){
       await input('#math-input',String(await ev('S.arcade.math.tasks[S.arcade.math.index].answer')));
       await ev('document.querySelector("#math-form").requestSubmit()');
@@ -435,7 +435,7 @@ try {
     assert(await ev('document.body.innerText.includes("Верно 5 из 5")'));
     await click('#math-new');
     assert(await ev('document.querySelector("#math-form button").getBoundingClientRect().top - document.querySelector("#math-input").getBoundingClientRect().bottom >= 12'));
-    await click('#back-today'); await click('#to-pairs');
+    await click('#back-games'); await click('#to-pairs');
     const deck=await ev('S.arcade.pairs.deck');
     const pair=i=>'[data-pair="'+i+'"]';
     await click(pair(0));
@@ -444,13 +444,13 @@ try {
     for(const id of new Set(deck.map(tile=>Math.floor(tile/2)))){
       await click(pair(deck.indexOf(id*2)));await click(pair(deck.indexOf(id*2+1)));
     }
-    await click('#pairs-new');await click('#back-today');await click('#to-series');
+    await click('#pairs-new');await click('#back-games');await click('#to-series');
     for(let i=0;i<5;i++){
       const n=await ev('S.arcade.series.tasks[S.arcade.series.index].answer');
       await click('[data-series="'+n+'"]');await click('#series-next');
     }
     assert(await ev('document.body.innerText.includes("Верно 5 из 5")'));
-    await click('#series-new');await click('#back-today');await click('#to-me');
+    await click('#series-new');await click('#back-games');await click('#back-today');await click('#to-me');
   });
 
   await check('Five persistent themes and two interactive computing games',async()=>{
@@ -470,16 +470,16 @@ try {
     await click('input[value="forest"]');await click('#profile-save');
     await page('Page.reload'); await wait('document.querySelector(".hero")');
     assert.equal(await ev('document.documentElement.dataset.theme'),'forest');
-    await click('#to-bits');await click('#bits-check');
+    await click('#open-games');await click('#to-bits');await click('#bits-check');
     const target=await ev('S.arcade.bits.target');
     for(const bit of [1,2,4,8,16,32,64,128]) if(target&bit) await click('[data-bit="'+bit+'"]');
     await click('#bits-check');assert(await has('#bits-new'));await click('#bits-new');
-    await click('#back-today');await click('#to-algorithm');
+    await click('#back-games');await click('#to-algorithm');
     const solution=await ev('(()=>{const r=S.arcade.algorithm;for(const a of r.choices)for(const b of r.choices)for(const c of r.choices){if(new Set([a,b,c]).size===3 && [a,b,c].reduce((n,i)=>OPERATIONS[i].run(n),r.start)===r.goal)return [a,b,c]}})()');
     await click('[data-operation="'+solution[0]+'"]');await click('#algorithm-undo');
     for(const id of solution)await click('[data-operation="'+id+'"]');
     await click('#algorithm-check');assert(await has('#algorithm-new'));await click('#algorithm-new');
-    await click('#back-today');await click('#to-me');
+    await click('#back-games');await click('#back-today');await click('#to-me');
     await click('input[value="light"]');await click('#profile-save');await click('#to-qr');
     await wait('document.querySelector(".qr-page")');
     assert.equal(await ev('document.documentElement.dataset.theme'),'light');
@@ -544,8 +544,8 @@ try {
   await check('Offline reload and dirty state sync on reconnect', async () => {
     await wait('navigator.serviceWorker.controller');
     const cache = await ev('caches.keys()');
-    assert(cache.includes('skillup-v13'));
-    const urls = await ev('caches.open("skillup-v13").then(c=>c.keys()).then(r=>r.map(i=>i.url))');
+    assert(cache.includes('skillup-v14'));
+    const urls = await ev('caches.open("skillup-v14").then(c=>c.keys()).then(r=>r.map(i=>i.url))');
     for(const file of ['study.js','profile.js','arcade.js'])assert(urls.some(url=>url.endsWith('/'+file)));
     assert(urls.every((url) => !url.includes('/api/')));
     await click('#back-today');
@@ -591,9 +591,11 @@ try {
     for(const [w,h] of [[320,568],[390,844],[844,390],[768,1024],[1024,768],[1440,900],[1920,1080]]){
       await size(w,h,w<1020);
       await click('[data-tab="today"]');
+      await click('#open-games');
       await wait('document.querySelector("#to-word use")?.getBBox().width>0');
-      assert.equal(await ev('document.querySelectorAll(".quick-actions .ui-icon use").length >= 8'),true);
+      assert.equal(await ev('document.querySelectorAll(".arcade-tile .ui-icon use").length === 10'),true);
       for(const id of ['word','math','pairs','series','bits','algorithm','circuit','cipher','cargo','lock','focus','map','me']){
+        if(id==='focus')await click('#back-today');
         await click('#to-'+id);
         assert(await ev('document.documentElement.scrollWidth <= innerWidth'),id+' at '+w);
         const outside=await ev('Array.from(document.querySelectorAll("#app button,#app input:not([type=file])")).some(el=>{const b=el.getBoundingClientRect();return b.width && (b.right>innerWidth+1 || b.left< -1)})');
@@ -607,7 +609,7 @@ try {
           await click('#profile-save');
           if(w===390 || w===1440)await shot('decorated-profile-'+w);
         }
-        await click('#back-today');
+        await click(['me','focus','map'].includes(id)?'#back-today':'#back-games');
       }
     }
     await page('Page.reload'); await wait('document.querySelector("#to-me")'); await click('#to-me');
@@ -644,6 +646,8 @@ try {
   });
 
   await check('Four new games can be solved, resumed and restarted',async()=>{
+    await click('#open-games');await click('[data-category="Логика"]');
+    assert.equal(await ev('document.querySelectorAll(".arcade-tile").length'),4);
     await click('#to-circuit');
     const solve=await ev(`(()=>{const tiles=S.arcade.circuit.tiles.slice(),turns=[];
       function orient(i){if(i===16)return poweredNodes(tiles).size===16;
@@ -653,17 +657,22 @@ try {
           turns[i]=n;if(orient(i+1))return true;
         }return false;}return orient(0)?turns:null;})()`);
     assert(solve);for(let i=0;i<16;i++)for(let n=0;n<solve[i];n++)await click('[data-wire="'+i+'"]');
-    assert(await has('#puzzle-new'));await shot('energized-network');await click('#puzzle-new');await click('#back-today');
-    await click('#to-cipher');await input('#cipher-input','ТЕСТ');await ev('document.querySelector("#cipher-form").requestSubmit()');
+    assert(await has('#puzzle-new'));await shot('energized-network');await click('#puzzle-new');await click('#back-games');
+    assert(await ev(`document.querySelector('[data-category="Логика"]').getAttribute("aria-pressed")==="true"`));
+    await click('[data-category="Все"]');await click('#to-cipher');await input('#cipher-input','ТЕСТ');await ev('document.querySelector("#cipher-form").requestSubmit()');
     assert.equal(await ev('S.arcade.cipher.status'),'wrong');
     await input('#cipher-input',await ev('transmissions[S.arcade.cipher.id][0].toLowerCase()'));await ev('document.querySelector("#cipher-form").requestSubmit()');
-    await click('#puzzle-new');await click('#back-today');await click('#to-cargo');
+    await click('#puzzle-new');await click('#back-games');await click('#to-cargo');
     const mask=await ev('(()=>{const r=S.arcade.cargo;for(let m=1;m<64;m++){const t=cargoTotals(r,m);if(t.weight<=r.capacity && t.value===bestCargo(r))return m;}})()');
-    for(let i=0;i<6;i++)if(mask&(1<<i))await click('[data-cargo="'+i+'"]');await click('#cargo-check');await click('#puzzle-new');await click('#back-today');
+    for(let i=0;i<6;i++)if(mask&(1<<i))await click('[data-cargo="'+i+'"]');await click('#cargo-check');await click('#puzzle-new');await click('#back-games');
     await click('#to-lock');await input('#lock-input','111');await ev('document.querySelector("#lock-form").requestSubmit()');assert.equal(await ev('S.arcade.lock.guesses.length'),0);
+    assert.deepEqual(await ev('lockMarks("123","135")'),['exact','moved','absent']);
+    await input('#lock-input','');await click('[data-digit="2"]');
+    assert(await ev(`document.querySelector('[data-digit="2"]').disabled`));
+    await click('#lock-erase');assert.equal(await ev('document.querySelector("#lock-input").value'),'');
     const code=await ev('S.arcade.lock.code');await input('#lock-input',code==='123'?'456':'123');await ev('document.querySelector("#lock-form").requestSubmit()');
-    await click('#back-today');await click('#to-lock');assert.equal(await ev('document.querySelectorAll(".lock-log li").length'),1);
-    await input('#lock-input',code);await ev('document.querySelector("#lock-form").requestSubmit()');await click('#puzzle-new');await click('#back-today');
+    await click('#back-games');await click('#to-lock');assert.equal(await ev('document.querySelectorAll(".lock-log li").length'),1);
+    await input('#lock-input',code);await ev('document.querySelector("#lock-form").requestSubmit()');await click('#puzzle-new');await click('#back-games');
   });
 
   await check('Responsive viewports and keyboard focus', async () => {
