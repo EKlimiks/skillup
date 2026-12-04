@@ -334,6 +334,20 @@ const run = async () => {
 
   console.log('\n══════ 13. УДАЛЕНИЕ АККАУНТА ══════')
   /* без confirm: сервер обязан отказать и не удалить ничего */
+  const balance = await call('PUT','/skillup/progress',{token,body:{progress:{...progressA,gems:29,collections:['prism']}}})
+  check('импорт не выдаёт платную рамку', balance.json?.progress.collections.length === 0)
+  const buy = (id,revision)=>call('PUT','/skillup/progress',{token,body:{
+    purchase_collection:id,base_revision:revision,progress:{...progressA,gems:999},
+  }})
+  const bought=await buy('aurora',balance.json.revision)
+  check('сервер списывает 18 из сохранённых 29 гемов',bought.status===200 && bought.json.progress.gems===11 && bought.json.progress.collections.includes('aurora'))
+  check('параллельная покупка устаревшей версии отклонена',(await buy('solar',balance.json.revision)).status===409)
+  const again=await buy('aurora',bought.json.revision)
+  check('повторная покупка бесплатна',again.json?.progress.gems===11 && again.json.progress.collections.length===1)
+  check('дорогая рамка при нехватке средств недоступна',(await buy('prism',again.json.revision)).status===422)
+  const staleWallet=await call('POST','/skillup/merge',{token,body:{progress:{...progressA,gems:30},base_revision:again.json.revision,client_updated_at:'2030-01-01T10:00:00Z'}})
+  check('отложенный заработок второго устройства учитывает стоимость покупки',staleWallet.json?.progress.gems===12 && staleWallet.json.progress.collections.includes('aurora'))
+
   const noConfirm = await call('DELETE', '/skillup/account', { token, body: {} })
   check('без confirm → 422', noConfirm.status === 422, `получено ${noConfirm.status}`)
   check('текст про подтверждение', /подтвердите удаление/i.test(JSON.stringify(noConfirm.json?.errors ?? {})),

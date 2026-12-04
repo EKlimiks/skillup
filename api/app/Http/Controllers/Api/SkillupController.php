@@ -31,6 +31,8 @@ use Illuminate\Validation\ValidationException;
  */
 class SkillupController extends Controller
 {
+    private const COLLECTION_PRICES = ['aurora' => 18, 'solar' => 45, 'prism' => 90];
+
     /**
      * Поля-словари, которые обязаны быть объектами даже пустыми.
      *
@@ -134,9 +136,32 @@ class SkillupController extends Controller
             $server = is_array($row?->progress) ? $row->progress : [];
             $serverAt = $row?->client_updated_at;
             $newerOnServer = $clientAt && $serverAt && $serverAt->greaterThan($clientAt);
+            $owned = $server['collections'] ?? [];
+            if ($merge && isset($local['gems']) && is_numeric($local['gems'])) {
+                // Учтём покупки, о которых устройство ещё не знало, в его снимке баланса.
+                $known = $local['collections'] ?? [];
+                foreach ($owned as $id) {
+                    if (! is_array($known) || ! in_array($id, $known, true)) {
+                        $local['gems'] = max(0, (int) $local['gems'] - self::COLLECTION_PRICES[$id]);
+                    }
+                }
+            }
             $progress = $merge
                 ? SkillupMerger::merge($local, $server, $clientAt && $serverAt ? ! $newerOnServer : null)
                 : $local;
+            $purchase = $data['purchase_collection'] ?? null;
+            if ($purchase !== null) {
+                $progress = $server;
+                if (! in_array($purchase, $owned, true)) {
+                    $price = self::COLLECTION_PRICES[$purchase];
+                    if (($server['gems'] ?? 0) < $price) {
+                        return response()->json(['message' => 'На эту коллекцию пока не хватает гемов.'], 422);
+                    }
+                    $progress['gems'] -= $price;
+                    $owned[] = $purchase;
+                }
+            }
+            $progress['collections'] = $owned;
             $row ??= new SkillupProgress(['user_id' => $user->id]);
             $row->revision = $revision + 1;
             $row->progress = $progress;

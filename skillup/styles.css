@@ -707,3 +707,62 @@ body[data-page="me"] .row + .row { border-top:1px solid var(--line); }
 .photo-controls input::file-selector-button {min-height:44px;background:var(--card2);color:var(--text);border:1px solid var(--line);border-radius:8px;margin-right:8px;padding:6px 12px;}
 .profile-upload p,.profile-upload #photo-status:empty {margin:0;}
 @media(min-width:570px){.profile-upload {grid-template-columns:repeat(2,minmax(0,1fr));}.profile-upload p,.profile-upload #photo-status {grid-column:1/-1;}}
+
+.arcade-catalog {align-items:stretch;}
+.circuit-feature {display:flex;align-items:center;justify-content:space-between;gap:12px;grid-column:1/-1;min-width:0;text-align:left;padding:18px 22px;border:1px solid var(--accent);border-radius:var(--radius);background:linear-gradient(112deg,var(--card),var(--accent-soft));color:var(--text);overflow:hidden;}
+.circuit-feature span {display:grid;min-width:0;}
+.circuit-feature small,.circuit-feature i {color:var(--muted);font-style:normal;}
+.circuit-feature b {font:700 clamp(1.7rem,4vw,2.4rem)/1.2 Georgia,serif;margin:3px 0;}
+.circuit-feature svg {flex:none;width:clamp(54px,18%,118px);fill:var(--accent2);stroke:var(--accent);stroke-width:3;}
+.circuit-feature path {fill:none;}
+.circuit-meter {display:flex;justify-content:space-between;align-items:center;gap:12px;}
+.circuit-meter strong {color:var(--accent2);font-variant-numeric:tabular-nums;}
+.power-track {height:4px;background:var(--line);border-radius:4px;overflow:hidden;}
+.power-track i {display:block;height:100%;background:var(--accent);}
+.wire-grid {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:min(100%,352px);justify-self:center;gap:3px;padding:5px;border:1px solid var(--line);border-radius:14px;background:var(--bg);}
+.wire {background:var(--card);color:var(--muted);border:1px solid var(--line);min-height:44px;aspect-ratio:1;padding:0;border-radius:6px;overflow:hidden;}
+.wire svg {display:block;width:100%;height:100%;fill:var(--card);stroke:currentColor;stroke-width:2.6;}
+.wire path {fill:none;}
+.wire.lit {color:var(--accent2);background:var(--accent-soft);}
+.wire.lit svg {stroke-width:3.8;fill:currentColor;}
+.wire:focus-visible {outline-offset:-4px;}
+.cargo-grid,.collection-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
+.cargo-item,.collection-grid label {min-width:0;display:grid;gap:3px;text-align:left;padding:12px;background:var(--card);border:1px solid var(--line);border-radius:12px;color:var(--text);}
+.cargo-item span,.collection-grid small {font-size:.83rem;color:var(--muted);}
+.cargo-item[aria-pressed=true],.collection-grid label:has(:checked) {background:var(--accent-soft);border-color:var(--accent);}
+.puzzle-readout {padding:16px;background:var(--bg);border-radius:12px;display:grid;gap:8px;}
+.puzzle-readout small {color:var(--muted);}
+.puzzle-readout strong {font:700 clamp(1.15rem,4vw,1.8rem)/1.4 ui-monospace,monospace;letter-spacing:.13em;overflow-wrap:anywhere;color:var(--accent2);}
+.puzzle-form {display:grid;gap:12px;}
+.puzzle-hint summary {cursor:pointer;padding:9px 0;color:var(--accent2);}
+.puzzle-hint p {line-height:2;}
+.lock-log {display:grid;gap:6px;padding:0;list-style:none;margin:0;}
+.lock-log li {display:flex;align-items:center;gap:16px;border-bottom:1px solid var(--line);padding:6px 0;}
+.lock-log b {letter-spacing:.18em;}
+.lock-log span {font-size:.875rem;color:var(--muted);}
+.topbar__me {padding:0;overflow:hidden;flex-shrink:0;}
+.topbar__me img {width:100%;height:100%;display:block;object-fit:cover;border-radius:inherit;}
+.collections {margin:0;padding:0 clamp(16px,2.4vw,25px) 20px;min-width:0;border:0;}
+.collections legend {font-weight:700;}
+.collections p {margin:4px 0 12px;}
+.collection-grid label {display:flex;align-items:center;gap:10px;position:relative;cursor:pointer;min-height:57px;}
+.collection-grid input {position:absolute;width:1px;height:1px;opacity:0;}
+.collection-grid label:has(:focus-visible) {outline:3px solid var(--accent2);}
+.collection-grid span {display:grid;min-width:0;line-height:1.35;}
+.frame-swatch {width:25px;height:25px;border:2px solid var(--line);background:var(--card2);border-radius:50%;flex:none;}
+[data-frame="aurora"] {--frame:linear-gradient(135deg,#83f7cf,#4da8cc,#c9adff);}
+[data-frame="solar"] {--frame:conic-gradient(#fabc50,#ffa67d,#ffe4a0,#a85529,#fabc50);}
+[data-frame="prism"] {--frame:conic-gradient(from 25deg,#fcc2e6,#9cc8ff,#65e1ce,#ffd591,#fcc2e6);}
+:is(.who__ava,.topbar__me,.frame-swatch)[data-frame]:not([data-frame="basic"]) {border:3px solid transparent;background:linear-gradient(var(--card2),var(--card2)) padding-box,var(--frame) border-box;}
+.profile-editbar {position:fixed;z-index:6;left:max(10px,env(safe-area-inset-left));right:max(10px,env(safe-area-inset-right));bottom:calc(68px + var(--safe));max-width:620px;margin-inline:auto;display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:10px;border:1px solid var(--accent);border-radius:14px;background:var(--card);box-shadow:0 6px 20px #0005;}
+.profile-editbar span {margin-inline-end:auto;font-size:.85rem;color:var(--muted);}
+.profile-editbar .btn {width:auto;min-width:0;margin:0;padding-inline:12px;}
+body:has(.profile-editbar:not([hidden])) #app {padding-bottom:160px;}
+@media (min-width:1020px) {.profile-editbar {left:calc(var(--rail-width) + 10px);bottom:14px;}}
+@media (max-width:450px) {.profile-editbar {flex-wrap:wrap;}.profile-editbar span {flex-basis:100%;}.profile-editbar .btn {flex:auto;}.collection-grid label {padding:10px 8px;gap:6px;}.collection-grid b {font-size:.86rem;}}
+@media (max-height:500px) and (max-width:1019px) {.profile-editbar {bottom:calc(58px + var(--safe));padding:5px 8px;}.profile-editbar span {flex-basis:auto;}}
+
+.seal-slot {position:absolute;inset:auto 12px 10px auto;z-index:2;}
+.collection-seal {display:inline-flex;align-items:center;gap:6px;border:2px solid transparent;border-radius:20px;padding:4px 10px;background:linear-gradient(#171520,#171520) padding-box,var(--frame) border-box;color:#fff;font-size:.8rem;font-weight:650;}
+.collection-seal svg {width:17px;height:17px;}
+.topbar__me {height:46px;}

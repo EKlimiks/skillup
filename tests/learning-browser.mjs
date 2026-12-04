@@ -64,7 +64,13 @@ const server = createServer(async (req, res) => {
       if (rejectReset && data.progress.xp === 0) return json(res, {message: 'Сброс временно недоступен'}, 503);
       if (path.endsWith('merge')) mergeCount++;
       const previous = account.progress;
-      const p = data.progress;
+      const p = data.purchase_collection ? {...previous} : data.progress;
+      p.collections=previous?.collections||[];
+      if(data.purchase_collection && !p.collections.includes(data.purchase_collection)){
+        const price={aurora:18,solar:45,prism:90}[data.purchase_collection];
+        if(!(price<=p.gems))return json(res,{message:'Недостаточно гемов'},422);
+        p.gems-=price;p.collections=[...p.collections,data.purchase_collection];
+      }
       if (path.endsWith('merge') && previous) {
         p.xp = Math.max(p.xp, previous.xp);
         p.cards = { ...previous.cards, ...p.cards };
@@ -377,20 +383,16 @@ try {
     await click('[data-tab="today"]');
     await click('#to-me');
     await input('#goal', '15');
-    assert.equal(await ev('S.settings.goal'), 15);
-    assert.equal(await ev('S.settings.sound'), false);
-    await click('#sound');
-    assert.equal(await ev('S.settings.sound'), true);
-    await click('#sound');
+    assert.notEqual(await ev('S.settings.goal'), 15);
+    await click('#sound');assert.equal(await ev('S.settings.sound'),false);
+    await click('#profile-save');await wait('S.settings.goal===15 && S.settings.sound');
+    await click('#sound');await click('#profile-save');
     await ev('Notification.requestPermission=async()=>"denied"');
-    await click('#remind');
-    await wait('!document.querySelector("#remind").disabled');
-    assert(await ev('!S.settings.reminder && !document.querySelector("#remind").checked'));
+    await click('#remind');await click('#profile-save');
+    await wait('!document.querySelector("#remind").checked && !document.querySelector("#app").inert');
     await ev('Notification.requestPermission=async()=>"granted"');
-    await click('#remind');
-    await wait('S.settings.reminder && !document.querySelector("#remind").disabled');
-    await click('#remind');
-    assert.equal(await ev('S.settings.reminder'), false);
+    await click('#remind');await click('#profile-save');await wait('S.settings.reminder');
+    await click('#remind');await click('#profile-save');await wait('!S.settings.reminder');
     await ev('window.prompted=0; const fakeInstall=new Event("beforeinstallprompt",{cancelable:true}); fakeInstall.prompt=async()=>{prompted++}; fakeInstall.userChoice=Promise.resolve({outcome:"dismissed"}); dispatchEvent(fakeInstall)');
     await click('#install-app');
     await wait('!window.__install && window.prompted === 1');
@@ -455,6 +457,7 @@ try {
     for(const theme of ['night','rose','light','forest','violet']){
       await click('input[name="theme"][value="'+theme+'"]');
       assert.equal(await ev('document.documentElement.dataset.theme'),theme);
+      await click('#profile-save');
       for(const width of [320,1440]){
         await size(width,900,width===320);
         for(const tab of ['today','skills','stats','awards']){
@@ -464,12 +467,12 @@ try {
       }
       await click('[data-tab="today"]');await click('#to-me');
     }
-    await click('input[value="forest"]');
+    await click('input[value="forest"]');await click('#profile-save');
     await page('Page.reload'); await wait('document.querySelector(".hero")');
     assert.equal(await ev('document.documentElement.dataset.theme'),'forest');
     await click('#to-bits');await click('#bits-check');
     const target=await ev('S.arcade.bits.target');
-    for(const bit of [1,2,4,8]) if(target&bit) await click('[data-bit="'+bit+'"]');
+    for(const bit of [1,2,4,8,16,32,64,128]) if(target&bit) await click('[data-bit="'+bit+'"]');
     await click('#bits-check');assert(await has('#bits-new'));await click('#bits-new');
     await click('#back-today');await click('#to-algorithm');
     const solution=await ev('(()=>{const r=S.arcade.algorithm;for(const a of r.choices)for(const b of r.choices)for(const c of r.choices){if(new Set([a,b,c]).size===3 && [a,b,c].reduce((n,i)=>OPERATIONS[i].run(n),r.start)===r.goal)return [a,b,c]}})()');
@@ -477,11 +480,11 @@ try {
     for(const id of solution)await click('[data-operation="'+id+'"]');
     await click('#algorithm-check');assert(await has('#algorithm-new'));await click('#algorithm-new');
     await click('#back-today');await click('#to-me');
-    await click('input[value="light"]');await click('#to-qr');
+    await click('input[value="light"]');await click('#profile-save');await click('#to-qr');
     await wait('document.querySelector(".qr-page")');
     assert.equal(await ev('document.documentElement.dataset.theme'),'light');
     await click('.qr-page__code a');await wait('document.querySelector(".hero")');
-    await click('#to-me');await click('input[value="violet"]');
+    await click('#to-me');await click('input[value="violet"]');await click('#profile-save');
   });
 
   await check('Export and import preserve valid data and reject invalid files', async () => {
@@ -541,9 +544,9 @@ try {
   await check('Offline reload and dirty state sync on reconnect', async () => {
     await wait('navigator.serviceWorker.controller');
     const cache = await ev('caches.keys()');
-    assert(cache.includes('skillup-v12'));
-    const urls = await ev('caches.open("skillup-v12").then(c=>c.keys()).then(r=>r.map(i=>i.url))');
-    assert(urls.some((url) => url.endsWith('/study.js')));
+    assert(cache.includes('skillup-v13'));
+    const urls = await ev('caches.open("skillup-v13").then(c=>c.keys()).then(r=>r.map(i=>i.url))');
+    for(const file of ['study.js','profile.js','arcade.js'])assert(urls.some(url=>url.endsWith('/'+file)));
     assert(urls.every((url) => !url.includes('/api/')));
     await click('#back-today');
     await page('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
@@ -590,7 +593,7 @@ try {
       await click('[data-tab="today"]');
       await wait('document.querySelector("#to-word use")?.getBBox().width>0');
       assert.equal(await ev('document.querySelectorAll(".quick-actions .ui-icon use").length >= 8'),true);
-      for(const id of ['word','math','pairs','series','bits','algorithm','focus','map','me']){
+      for(const id of ['word','math','pairs','series','bits','algorithm','circuit','cipher','cargo','lock','focus','map','me']){
         await click('#to-'+id);
         assert(await ev('document.documentElement.scrollWidth <= innerWidth'),id+' at '+w);
         const outside=await ev('Array.from(document.querySelectorAll("#app button,#app input:not([type=file])")).some(el=>{const b=el.getBoundingClientRect();return b.width && (b.right>innerWidth+1 || b.left< -1)})');
@@ -601,6 +604,7 @@ try {
             assert.equal(await ev('document.querySelector(".profile-banner").dataset.cover'),cover);
           }
           await click('input[name="profile-cover"][value="peaks"]');
+          await click('#profile-save');
           if(w===390 || w===1440)await shot('decorated-profile-'+w);
         }
         await click('#back-today');
@@ -617,9 +621,49 @@ try {
       await ev(`(async()=>{const c=document.createElement("canvas");c.width=32;c.height=32;const file=new File([await new Promise(r=>c.toBlob(r))],"example.png",{type:"image/png"});const dt=new DataTransfer();dt.items.add(file);const f=document.querySelector('[data-photo="${slot}"]');f.files=dt.files;f.dispatchEvent(new Event('change',{bubbles:true}));})()`);
       await wait(`document.querySelector('[data-remove-photo="${slot}"]') && !document.querySelector('[data-photo="${slot}"]').disabled`);
     }
-    await page('Page.reload');await wait('document.querySelector("#to-me")');await click('#to-me');
+    assert(await ev('!S.profileImages?.avatar'));
+    await click('#profile-save');await click('#back-today');await wait('document.querySelector("#to-me img")?.naturalWidth>0');
+    await page('Page.reload');await wait('document.querySelector("#to-me img")?.naturalWidth>0');await click('#to-me');
     assert(await ev('document.querySelector(".who__ava img").naturalWidth>0 && document.querySelector(".cover-art img").naturalWidth>0'));
-    await click('[data-remove-photo="avatar"]');await click('[data-remove-photo="cover"]');await click('#back-today');
+    await click('[data-remove-photo="avatar"]');await click('#profile-cancel');assert(await has('.who__ava img'));
+    await click('[data-remove-photo="avatar"]');await click('#back-today');assert(await has('#to-me img'));await click('#to-me');
+    await click('[data-remove-photo="avatar"]');await click('[data-remove-photo="cover"]');await click('#profile-save');await click('#back-today');
+    assert.equal(await has('#to-me img'),false);
+  });
+
+  await check('Collection preview, account purchase, free re-equip and low balance',async()=>{
+    await ev('S.gems=29;save()');await click('#to-me');
+    await click('input[name=frame][value=aurora]');assert.equal(await ev('S.gems'),29);
+    await click('#profile-cancel');assert.equal(await ev('savedFrame()'),'basic');
+    await click('input[name=frame][value=prism]');assert(await ev('document.querySelector("#profile-save").disabled'));
+    await click('input[name=frame][value=aurora]');await click('#profile-save');
+    await wait('S.gems===11 && savedFrame()==="aurora"');
+    await click('input[name=frame][value=basic]');await click('#profile-save');
+    await click('input[name=frame][value=aurora]');await click('#profile-save');assert.equal(await ev('S.gems'),11);
+    await click('#back-today');assert.equal(await ev('document.querySelector("#to-me").dataset.frame'),'aurora');
+  });
+
+  await check('Four new games can be solved, resumed and restarted',async()=>{
+    await click('#to-circuit');
+    const solve=await ev(`(()=>{const tiles=S.arcade.circuit.tiles.slice(),turns=[];
+      function orient(i){if(i===16)return poweredNodes(tiles).size===16;
+        const seen=new Set();for(let n=0;n<4;n++,tiles[i]=rotateWire(tiles[i])){
+          const mask=tiles[i];if(seen.has(mask))continue;seen.add(mask);
+          if([0,1,2,3].some(d=>{const j=neighbor(i,d),wire=!!(mask&(1<<d));return j<0?wire:j<i && wire!==!!(tiles[j]&(1<<((d+2)%4)));}))continue;
+          turns[i]=n;if(orient(i+1))return true;
+        }return false;}return orient(0)?turns:null;})()`);
+    assert(solve);for(let i=0;i<16;i++)for(let n=0;n<solve[i];n++)await click('[data-wire="'+i+'"]');
+    assert(await has('#puzzle-new'));await shot('energized-network');await click('#puzzle-new');await click('#back-today');
+    await click('#to-cipher');await input('#cipher-input','ТЕСТ');await ev('document.querySelector("#cipher-form").requestSubmit()');
+    assert.equal(await ev('S.arcade.cipher.status'),'wrong');
+    await input('#cipher-input',await ev('transmissions[S.arcade.cipher.id][0].toLowerCase()'));await ev('document.querySelector("#cipher-form").requestSubmit()');
+    await click('#puzzle-new');await click('#back-today');await click('#to-cargo');
+    const mask=await ev('(()=>{const r=S.arcade.cargo;for(let m=1;m<64;m++){const t=cargoTotals(r,m);if(t.weight<=r.capacity && t.value===bestCargo(r))return m;}})()');
+    for(let i=0;i<6;i++)if(mask&(1<<i))await click('[data-cargo="'+i+'"]');await click('#cargo-check');await click('#puzzle-new');await click('#back-today');
+    await click('#to-lock');await input('#lock-input','111');await ev('document.querySelector("#lock-form").requestSubmit()');assert.equal(await ev('S.arcade.lock.guesses.length'),0);
+    const code=await ev('S.arcade.lock.code');await input('#lock-input',code==='123'?'456':'123');await ev('document.querySelector("#lock-form").requestSubmit()');
+    await click('#back-today');await click('#to-lock');assert.equal(await ev('document.querySelectorAll(".lock-log li").length'),1);
+    await input('#lock-input',code);await ev('document.querySelector("#lock-form").requestSubmit()');await click('#puzzle-new');await click('#back-today');
   });
 
   await check('Responsive viewports and keyboard focus', async () => {

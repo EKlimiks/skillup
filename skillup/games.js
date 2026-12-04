@@ -68,13 +68,17 @@ function wordScreen() {
 }
 function gameBack() {return '<button class="icon back" id="back-today" aria-label="На главную"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="ui-icons.svg#chevron-left"></use></svg></button>';}
 function newMath() {
-  const tasks = Array.from({length:5},() => {
-    const a=2+Math.floor(Math.random()*11), b=2+Math.floor(Math.random()*11);
-    const op=['+','−','×'][Math.floor(Math.random()*3)];
-    return { question: Math.max(a,b)+' '+op+' '+Math.min(a,b), answer: op==='+'?a+b:op==='×'?a*b:Math.abs(a-b) };
-  });
+  const pick=(min,max)=>min+Math.floor(Math.random()*(max-min+1));
+  const a=pick(17,43), b=pick(2,7)*40, c=pick(12,28), d=pick(12,28), e=pick(11,24);
+  const tasks=[
+    {question:`${a} × 19`,answer:a*19,tip:`Умножьте ${a} на 20 и вычтите ${a}.`},
+    {question:`15% от ${b}`,answer:b*15/100,tip:`10% — это ${b/10}, ещё 5% — ${b/20}. Сложите их.`},
+    {question:`(${c+9}² − ${c}²) ÷ 9`,answer:2*c+9,tip:`Разность квадратов равна (${c+9} − ${c}) × (${c+9} + ${c}). Девятка сокращается.`},
+    {question:`${d} × 7 + ${d} × 3`,answer:d*10,tip:`Вынесите общий множитель: ${d} × (7 + 3).`},
+    {question:`⅜ от ${8*e}`,answer:3*e,tip:`Разделите ${8*e} на 8 и умножьте ${e} на 3.`},
+  ];
   S.arcade ??= {};
-  S.arcade.math = {tasks, answers:[], index:0};
+  S.arcade.math = {tasks:shuffledIndices(tasks.length).map(i=>tasks[i]), answers:[], index:0};
   save(false);
 }
 function mathScreen() {
@@ -83,13 +87,13 @@ function mathScreen() {
   const heading=gameBack()+'<h1 class="h1">Счёт в уме</h1>';
   if (!t) return heading+'<div class="card card--pad"><h2>Верно '+answers.filter((n,i)=>n===tasks[i].answer).length+' из 5</h2><button class="btn btn--primary" id="math-new">Ещё пять примеров</button></div>';
   const graded=answers.length>index;
-  return heading+'<p class="lead">Пример '+(index+1)+' из 5</p><div class="card card--pad"><h2>'+t.question+' = ?</h2>'+
-    (graded ? '<p role="status">'+(answers[index]===t.answer?'Верно.':'Ваш ответ — '+answers[index]+'.')+' '+t.question+' = '+t.answer+'</p><button class="btn btn--primary" id="math-next">'+(index===4?'Посмотреть результат':'Дальше')+'</button>' :
+  return heading+'<p class="lead">Пример '+(index+1)+' из 5</p><div class="card card--pad"><h2>'+esc(t.question)+' = ?</h2>'+
+    (graded ? '<p role="status">'+(answers[index]===t.answer?'Верно.':'Ваш ответ — '+answers[index]+'.')+' '+esc(t.question)+' = '+t.answer+'</p>'+(t.tip?'<p>'+esc(t.tip)+'</p>':'')+'<button class="btn btn--primary" id="math-next">'+(index===4?'Посмотреть результат':'Дальше')+'</button>' :
     '<form id="math-form"><label for="math-input">Ваш ответ</label><input class="ans-input" id="math-input" inputmode="numeric" pattern="[0-9]{1,3}" required maxlength="3"><button class="btn btn--primary">Проверить</button></form>')+'</div>';
 }
 function bindGames(on) {
   on('#to-word','click',()=>{ if(!S.arcade?.word) beginWord(); screen='word';render(); });
-  on('#to-math','click',()=>{ if(!S.arcade?.math) newMath(); screen='math';render(); });
+  on('#to-math','click',()=>{ const r=S.arcade?.math; if(!r || (!r.answers.length && !r.tasks[0].tip)) newMath(); screen='math';render(); });
   on('#word-new','click',()=>{beginWord();render();});
   on('#math-new','click',()=>{newMath();render();});
   on('#word-input','input',e=>{ e.target.removeAttribute('aria-invalid'); document.querySelector('#word-error').textContent=''; });
@@ -129,10 +133,10 @@ const ELEMENT_PAIRS = [
 ];
 
 function startPairs() {
-  const elements = shuffledIndices(ELEMENT_PAIRS.length).slice(0, 4);
+  const elements = shuffledIndices(ELEMENT_PAIRS.length).slice(0, 6);
   const deck = elements.flatMap(id => [id * 2, id * 2 + 1]);
   S.arcade ??= {};
-  S.arcade.pairs = { deck: shuffledIndices(8).map(i => deck[i]), open: [], matched: [], moves: 0 };
+  S.arcade.pairs = { deck: shuffledIndices(deck.length).map(i => deck[i]), open: [], matched: [], moves: 0 };
   save(false);
 }
 
@@ -145,22 +149,22 @@ function pairsScreen() {
     const label = visible ? ELEMENT_PAIRS[id][tile % 2] : '№ ' + (i + 1);
     return '<button class="pair-tile '+(matched ? 'matched' : visible ? 'flipped' : '')+'" data-pair="'+i+'" '+(visible || r.open.length === 2 ? 'disabled' : '')+'>'+label+'</button>';
   }).join('');
-  return gameBack()+'<h1 class="h1">Химические пары</h1><p class="lead">Открывайте по две карточки. Найдите каждому элементу его символ.</p><div class="game-panel"><p>Пар: '+r.matched.length+' / 4 · Ходов: '+r.moves+'</p><div class="pair-grid">'+cards+'</div>'+
+  return gameBack()+'<h1 class="h1">Химические пары</h1><p class="lead">Открывайте по две карточки. Найдите каждому элементу его символ.</p><div class="game-panel"><p>Пар: '+r.matched.length+' / '+r.deck.length/2+' · Ходов: '+r.moves+'</p><div class="pair-grid">'+cards+'</div>'+
     (r.open.length === 2 ? '<p role="status">Эти карточки из разных пар.</p><button id="pairs-hide" class="btn btn--ghost">Закрыть карточки</button>' : '')+
-    (r.matched.length === 4 ? '<p role="status">Все четыре пары найдены.</p><button id="pairs-new" class="btn btn--primary">Новый расклад</button>' : '')+'</div>';
+    (r.matched.length === r.deck.length/2 ? '<p role="status">Все пары найдены.</p><button id="pairs-new" class="btn btn--primary">Новый расклад</button>' : '')+'</div>';
 }
 
 function startSeries() {
   const tasks = shuffledIndices(5).map(kind => {
     const a = 2 + Math.floor(Math.random()*7);
     const step = 2 + Math.floor(Math.random()*4);
-    let seq = [a], rule;
-    if (kind === 1) seq[0] += 5 * step;
-    for (let i=1; i<=4; i++) {
+    let seq = [a+step+1], rule;
+
+    for (let i=1; i<=5; i++) {
       const prev=seq[i-1];
-      seq.push([prev+step, prev-step, prev*2, prev+(i%2 ? 1 : step), prev+i][kind]);
+      seq.push([prev+i*step, prev*2-step, prev+(i%2?step:-1), prev+(i%2?2:step+2), prev+(seq[i-2]||step)][kind]);
     }
-    rule=['Прибавляем '+step, 'Вычитаем '+step, 'Умножаем на 2', 'Чередуем +1 и +'+step, 'Прибавляем по очереди 1, 2, 3, 4'][kind];
+    rule=['Каждая прибавка на '+step+' больше предыдущей', 'Удваиваем число и вычитаем '+step, 'Чередуем +'+step+' и −1', 'Чередуем +2 и +'+(step+2), 'Начиная с третьего числа, складываем два предыдущих'][kind];
     const answer=seq.pop();
     const options=[answer,answer+1,answer+step];
     return {seq,answer,rule,options:shuffledIndices(3).map(i=>options[i])};
@@ -216,7 +220,7 @@ const OPERATIONS = [
 function newLogicRound(key) {
   S.arcade ??= {};
   if (key==='bits') {
-    S.arcade.bits={target:1+Math.floor(Math.random()*15),value:0,checked:false};
+    S.arcade.bits={target:32+Math.floor(Math.random()*223),width:8,value:0,checked:false};
   } else {
     const start=3+Math.floor(Math.random()*8);
     const ops=[1,0,2];
@@ -225,26 +229,26 @@ function newLogicRound(key) {
     ops[1]=Math.random()<0.5?0:3;
     const order=shuffledIndices(3).map(i=>ops[i]);
     const goal=order.reduce((n,id)=>OPERATIONS[id].run(n),start);
-    S.arcade.algorithm={start,goal,choices:shuffledIndices(3).map(i=>ops[i]),picked:[],checked:false};
+    S.arcade.algorithm={start,goal,choices:shuffledIndices(OPERATIONS.length),picked:[],checked:false};
   }
   save(false);
 }
 function bitsScreen(){
   const r=S.arcade.bits, won=r.checked && r.value===r.target;
-  const bits=[8,4,2,1];
+  const bits=r.width===8?[128,64,32,16,8,4,2,1]:[8,4,2,1];
   return gameBack()+'<h1 class="h1">Двоичный пульт</h1><p class="lead">Соберите число '+r.target+'. Каждый включённый разряд добавляет свой вес.</p><section class="game-panel"><div class="bit-grid">'+bits.map(bit=>{
     const on=!!(r.value & bit);
     return '<button class="bit-switch" data-bit="'+bit+'" aria-pressed="'+on+'" aria-label="Вес '+bit+'" '+(won?'disabled':'')+'><small>Вес '+bit+'</small><b>'+Number(on)+'</b></button>';
   }).join('')+'</div><p class="trace" aria-live="polite">'+(bits.filter(bit=>bit&r.value).join(' + ')||'0')+' = '+r.value+'</p>'+
-    (r.checked?'<p role="status">'+(won?'Верно. '+r.value.toString(2).padStart(4,'0')+'₂ = '+r.target+'₁₀.':'Пока получилось '+r.value+'. До цели '+(r.target-r.value>0?'не хватает '+(r.target-r.value):'нужно убрать '+(r.value-r.target))+'.')+'</p>':'')+
+    (r.checked?'<p role="status">'+(won?'Верно. '+r.value.toString(2).padStart(bits.length,'0')+'₂ = '+r.target+'₁₀.':'Пока получилось '+r.value+'. До цели '+(r.target-r.value>0?'не хватает '+(r.target-r.value):'нужно убрать '+(r.value-r.target))+'.')+'</p>':'')+
     '<button class="btn btn--primary" id="'+(won?'bits-new':'bits-check')+'">'+(won?'Следующее число':'Проверить')+'</button></section>';
 }
 function algorithmScreen(){
   const r=S.arcade.algorithm, trace=[r.start];
   for(const id of r.picked) trace.push(OPERATIONS[id].run(trace.at(-1)));
   const won=r.checked && trace.at(-1)===r.goal;
-  return gameBack()+'<h1 class="h1">Собери алгоритм</h1><p class="lead">На входе '+r.start+'. Расставьте три команды так, чтобы получить '+r.goal+'.</p><section class="game-panel"><div class="command-list">'+r.choices.map(id=>
-    '<button class="btn btn--ghost" data-operation="'+id+'" '+(r.picked.includes(id)?'disabled':'')+'>'+OPERATIONS[id].name+'</button>').join('')+'</div><ol class="operation-list">'+r.picked.map((id,i)=>'<li>'+OPERATIONS[id].name+' <b>'+trace[i]+' → '+trace[i+1]+'</b></li>').join('')+'</ol>'+
+  return gameBack()+'<h1 class="h1">Собери алгоритм</h1><p class="lead">На входе '+r.start+'. Выберите три разные команды в таком порядке, чтобы получить '+r.goal+'.</p><section class="game-panel"><div class="command-list">'+r.choices.map(id=>
+    '<button class="btn btn--ghost" data-operation="'+id+'" '+(r.picked.length>=3 || r.picked.includes(id)?'disabled':'')+'>'+OPERATIONS[id].name+'</button>').join('')+'</div><ol class="operation-list">'+r.picked.map((id,i)=>'<li>'+OPERATIONS[id].name+' <b>'+trace[i]+' → '+trace[i+1]+'</b></li>').join('')+'</ol>'+
     (r.checked?'<p role="status">'+(won?'Цель достигнута. ':'Измените порядок команд. ')+trace.join(' → ')+'</p>':'')+
     (!won && r.picked.length?'<button class="btn btn--ghost" id="algorithm-undo">Убрать последний шаг</button>':'')+
     '<button class="btn btn--primary" id="'+(won?'algorithm-new':'algorithm-check')+'" '+(r.picked.length!==3?'disabled':'')+'>'+(won?'Новая задача':'Проверить алгоритм')+'</button></section>';

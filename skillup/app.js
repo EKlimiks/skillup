@@ -99,7 +99,7 @@ function screenToday() {
   const next = nextSkill && nextLesson(nextSkill);
   const paused = session?.paused ? session.queue[session.index] : null;
   const mistakes = reviewMistakes();
-  const initial = auth.user?.name?.trim().charAt(0).toUpperCase() || 'У';
+
   const date = new Intl.DateTimeFormat('ru', { weekday: 'long', day: 'numeric', month: 'long' }).format();
 
   const questRows = questsToday().list.map((q) => {
@@ -126,7 +126,7 @@ function screenToday() {
     </div>
     <div class="topbar__right">
       <span class="topbar__gems" aria-label="Гемы: ${S.gems}"><span aria-hidden="true"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="ui-icons.svg#gem"></use></svg></span> ${S.gems}</span>
-      <button class="topbar__me" id="to-me" aria-label="Профиль">${esc(initial)}</button>
+      <button class="topbar__me" id="to-me" data-frame="${savedFrame()}" aria-label="Профиль">${avatarContent(S)}</button>
     </div>
   </header>
 
@@ -167,14 +167,18 @@ function screenToday() {
         </div>
       </section>
 
-      <section><h2 class="sect">Игровая пауза</h2><div class="quick-actions">
-        <button class="card--mapbtn" id="to-word"><span class="mapbtn__ico" aria-hidden="true"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="ui-icons.svg#grid-2x2"></use></svg></span><span class="mapbtn__body"><b>Пять букв</b><i>Угадайте слово по значению</i></span></button>
-        <button class="card--mapbtn" id="to-math"><span class="mapbtn__ico" aria-hidden="true"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="ui-icons.svg#calculator"></use></svg></span><span class="mapbtn__body"><b>Счёт в уме</b><i>Пять примеров без таймера</i></span></button>
-        <button class="card--mapbtn" id="to-pairs"><span class="mapbtn__ico" aria-hidden="true"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="ui-icons.svg#flask-conical"></use></svg></span><span class="mapbtn__body"><b>Химические пары</b><i>Найдите элемент и его символ</i></span></button>
-        <button class="card--mapbtn" id="to-series"><span class="mapbtn__ico" aria-hidden="true"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="ui-icons.svg#chart-no-axes-combined"></use></svg></span><span class="mapbtn__body"><b>Продолжи ряд</b><i>Найдите закономерность в числах</i></span></button>
-        <button class="card--mapbtn" id="to-bits"><span class="mapbtn__ico" aria-hidden="true"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="ui-icons.svg#sliders-horizontal"></use></svg></span><span class="mapbtn__body"><b>Двоичный пульт</b><i>Соберите число из четырёх битов</i></span></button>
-        <button class="card--mapbtn" id="to-algorithm"><span class="mapbtn__ico" aria-hidden="true"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="ui-icons.svg#workflow"></use></svg></span><span class="mapbtn__body"><b>Собери алгоритм</b><i>Подберите порядок команд</i></span></button>
-      </div></section>
+      <section aria-labelledby="arcade-title"><h2 class="sect" id="arcade-title">Игровая пауза</h2>
+        <div class="quick-actions arcade-catalog">
+          <button class="circuit-feature" id="to-circuit"><span><small>Логика · 4 × 4</small><b>Энергосеть</b><i>Дайте ток всем 16 узлам</i></span>
+            <svg viewBox="0 0 124 76" aria-hidden="true"><path d="M0 56h25V25h35v32h32V12h32 M26 56h33v16 M60 25V5"/><g><circle cx="25" cy="56" r="4"/><circle cx="60" cy="25" r="4"/><circle cx="92" cy="57" r="4"/><circle cx="92" cy="12" r="4"/></g></svg></button>
+          ${[
+            ['word','grid-2x2','Пять букв','Слово по значению'],['math','calculator','Счёт в уме','Проценты, дроби и квадраты'],
+            ['pairs','flask-conical','Химические пары','Элементы и их символы'],['series','chart-no-axes-combined','Продолжи ряд','Числовые закономерности'],
+            ['bits','sliders-horizontal','Двоичный пульт','Восемь разрядов одного байта'],['algorithm','workflow','Собери алгоритм','Порядок выполнения команд'],
+            ['cipher','keyboard','Шифровальщик','Сообщение со сдвигом'],['cargo','layers','Грузовой отсек','Лучшая загрузка по весу и цене'],
+            ['lock','lock-keyhole','Кодовый замок','Три цифры и логика исключения'],
+          ].map(([id,icon,name,desc])=>`<button class="card--mapbtn" id="to-${id}"><span class="mapbtn__ico"><svg class="ui-icon" aria-hidden="true"><use href="ui-icons.svg#${icon}"></use></svg></span><span class="mapbtn__body"><b>${name}</b><i>${desc}</i></span></button>`).join('')}
+        </div></section>
 
       <div class="quick-actions">
         <button class="card--mapbtn" id="to-map">
@@ -360,78 +364,25 @@ function screenAwards() {
 
 /* ─────────────── экран «Я» ─────────────── */
 
-const COVERS = {orbit:'Орбиты', peaks:'Горы', waves:'Волны'};
-function profileCover() {
-  return Object.hasOwn(COVERS,S.profileCover) ? S.profileCover : 'orbit';
-}
-function coverPicker() {
-  return '<fieldset class="cover-picker"><legend>Обложка профиля</legend>'+Object.entries(COVERS).map(([id,label])=>
-    '<label><input type="radio" name="profile-cover" value="'+id+'" '+(!profilePhoto('cover') && profileCover()===id?'checked':'')+'>'+label+'</label>').join('')+'</fieldset>';
-}
-
-function profilePhoto(slot) {
-  const src=S.profileImages?.[slot];
-  return typeof src === 'string' && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(src) ? src : '';
-}
-function photoControls(slot, title) {
-  const present=!!profilePhoto(slot);
-  return `<div class="photo-controls"><label>${title}
-    <input type="file" data-photo="${slot}" accept="image/jpeg,image/png,image/webp"></label>
-    ${present ? `<button type="button" class="btn btn--quiet" data-remove-photo="${slot}">Удалить ${slot==='avatar'?'фото':'обложку'}</button>` : ''}
-  </div>`;
-}
-async function setProfilePhoto(event) {
-  const input=event.currentTarget, file=input.files[0], slot=input.dataset.photo;
-  if (!file) return;
-  const owner=S.owner, state=S;
-  const message=document.querySelector('#photo-status');
-  const current=()=>S===state && S.owner===owner && loggedIn() && input.isConnected;
-  if (!['image/jpeg','image/png','image/webp'].includes(file.type) || file.size>12*1024*1024) {
-    message.textContent='Выберите JPG, PNG или WebP размером до 12 МБ.';input.value='';return;
-  }
-  input.disabled=true;message.textContent='Подготовка изображения…';
-  const url=URL.createObjectURL(file);
-  try {
-    const img=new Image(); img.src=url; await img.decode();
-    if(!current())return;
-    const canvas=document.createElement('canvas'), limit=slot==='avatar'?360:1080;
-    const scale=Math.min(1,limit/Math.max(img.naturalWidth,img.naturalHeight));
-    canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));
-    canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
-    const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);
-    const previous=S.profileImages;
-    S.profileImages={...previous,[slot]:canvas.toDataURL('image/jpeg',0.82)};
-    try { localStorage.setItem(KEY,JSON.stringify(S)); } catch(error) {S.profileImages=previous;throw error;}
-    render();toast('Изображение сохранено на устройстве');
-  } catch {
-    if(current())message.textContent='Не удалось сохранить изображение. Попробуйте другой файл или освободите место.';
-  } finally {URL.revokeObjectURL(url);input.disabled=false;input.value='';}
-}
-function bindProfilePhotos(){
-  document.querySelectorAll('[data-photo]').forEach(input=>input.addEventListener('change',setProfilePhoto));
-  document.querySelectorAll('[data-remove-photo]').forEach(button=>button.onclick=()=>{
-    delete S.profileImages[button.dataset.removePhoto];save(false);render();
-  });
-}
-
 function screenMe() {
   const lv = levelInfo(S.xp);
   const total = S.stats.totalAnswers;
   const acc = total ? Math.round((S.stats.correct / total) * 100) : 0;
   const got = Object.keys(S.achievements).length;
-  const initial = auth.user?.name?.trim().charAt(0).toUpperCase() || 'У';
+  const d=editProfile();
 
   const account = loggedIn()
-    ? `<section class="card profile-banner" data-cover="${profileCover()}"><div class="cover-art" aria-hidden="true">${profilePhoto('cover') ? `<img src="${profilePhoto('cover')}" alt="">` : ''}</div><div class="card--pad who">
-        <div class="who__ava">${profilePhoto('avatar') ? `<img src="${profilePhoto('avatar')}" alt="Фото профиля">` : esc(initial)}</div>
+    ? `<section class="card profile-banner" data-cover="${d.profileCover}"><div class="cover-art" aria-hidden="true">${profilePhoto('cover',d) ? `<img src="${profilePhoto('cover',d)}" alt="">` : ''}<span class="seal-slot">${collectionSeal(d.frame)}</span></div><div class="card--pad who">
+        <div class="who__ava" data-frame="${d.frame}">${avatarContent(d)}</div>
         <div class="who__body">
           <b>${esc(auth.user?.name || 'Пользователь')}</b>
           <i>${esc(auth.user?.email || '')}</i>
           <span class="synced" role="status"></span>
         </div>
       </div>
-      ${coverPicker()}
-      <div class="profile-upload">${photoControls('avatar','Фото профиля')}${photoControls('cover','Своя обложка')}
+      ${collectionPicker(d)}
+      ${coverPicker(d)}
+      <div class="profile-upload">${photoControls('avatar','Фото профиля',d)}${photoControls('cover','Своя обложка',d)}
         <p class="muted-note">JPG, PNG или WebP до 12 МБ. Фото хранятся на этом устройстве.</p>
         <span id="photo-status" role="status"></span>
       </div>
@@ -441,7 +392,7 @@ function screenMe() {
           Прогресс сохраняется в аккаунт и переносится между устройствами:
           начали на телефоне — продолжили на компьютере.
         </p>
-        <button class="btn btn--ghost" id="sync-now">Сохранить сейчас</button>
+        <button class="btn btn--ghost" id="sync-now">Синхронизировать прогресс</button>
         <button class="btn btn--quiet" id="logout">Выйти из аккаунта</button>
 
       </div>`
@@ -457,6 +408,7 @@ function screenMe() {
   <h1 class="h1">Профиль</h1>
 
   ${account}
+  <div class="profile-editbar" hidden><span role="status"></span><button class="btn btn--ghost" id="profile-cancel">Отменить</button><button class="btn btn--primary" id="profile-save">Сохранить</button></div>
 
   <div class="btn-row" style="margin-top:14px">
     <button class="btn btn--ghost" id="to-stats">Статистика</button>
@@ -476,16 +428,16 @@ function screenMe() {
   <div class="card card--pad">
     <label class="row">
       <span>Цель в день</span>
-      <input type="range" id="goal" min="5" max="60" step="5" value="${S.settings.goal}">
-      <b id="goalVal">${S.settings.goal}</b>
+      <input type="range" id="goal" min="5" max="60" step="5" value="${d.goal}">
+      <b id="goalVal">${d.goal}</b>
     </label>
     <label class="row">
       <span>Напоминание в ${esc(S.settings.reminderTime)} при открытом SkillUp</span>
-      <input type="checkbox" id="remind" ${S.settings.reminder ? 'checked' : ''}>
+      <input type="checkbox" id="remind" ${d.reminder ? 'checked' : ''}>
     </label>
     <label class="row">
       <span>Короткие сигналы при ответе и вибрация</span>
-      <input type="checkbox" id="sound" ${S.settings.sound !== false ? 'checked' : ''}>
+      <input type="checkbox" id="sound" ${d.sound ? 'checked' : ''}>
     </label>
     <button class="btn btn--quiet" id="redo-onboard">Пройти знакомство заново</button>
   </div>
@@ -535,6 +487,7 @@ function render() {
   const immersive = !!studying;
   nav.hidden = !accessible || immersive;
   const page = !accessible ? 'welcome' : immersive ? 'study' : screen || tab;
+  if (page!=='me' || profileDraft?.state!==S) leaveProfile();
   if (document.body.dataset.page !== page) window.scrollTo(0, 0);
   document.body.dataset.page = page;
 
@@ -556,7 +509,9 @@ function render() {
     return;
   }
 
-  if (['word','math','pairs','series','bits','algorithm'].includes(screen)) {
+  if (Object.hasOwn(EXTRA_GAMES,screen)) {
+    app.innerHTML=extraGameScreen();bind();
+  } else if (['word','math','pairs','series','bits','algorithm'].includes(screen)) {
     const games = {word:wordScreen, math:mathScreen, pairs:pairsScreen, series:seriesScreen,bits:bitsScreen,algorithm:algorithmScreen};
     app.innerHTML = games[screen]();
     bind();
@@ -627,41 +582,11 @@ function bind() {
   });
 
   bindStudy(on);
-  on('.cover-picker','change',e=>{
-    if(!Object.hasOwn(COVERS,e.target.value)) return;
-    if(S.profileImages?.cover){ delete S.profileImages.cover; }
-    S.profileCover=e.target.value;
-    save(false);render();
-    document.querySelector('input[name="profile-cover"]:checked')?.focus();
-  });
-  bindProfilePhotos();
+  bindProfile(on);
   bindGames(on);
   bindPuzzleGames(on);
   bindLogicGames(on);
-
-  on('#goal', 'input', (e) => {
-    S.settings.goal = Number(e.target.value);
-    document.getElementById('goalVal').textContent = S.settings.goal;
-    save();
-  });
-
-  on('#remind', 'change', async (event) => {
-    const checkbox = event.currentTarget;
-    const state = S;
-    checkbox.disabled = true;
-    try {
-      const enabled = checkbox.checked && await askNotify();
-      if (S === state && loggedIn()) {
-        S.settings.reminder = enabled;
-        checkbox.checked = enabled;
-        save();
-      }
-    } finally {
-      checkbox.disabled = false;
-    }
-  });
-
-  on('#sound', 'change', (e) => { S.settings.sound = e.target.checked; save(); });
+  bindExtraGames(on);
 
   /* загрузка прогресса из файла — перенос между устройствами без аккаунта */
   on('#import', 'click', () => {
@@ -678,7 +603,8 @@ function bind() {
       if (token !== auth?.token) return;
       if (!validProgressFile(progress)) throw new Error('Формат файла');
       if (S.xp && !confirm('Заменить текущий прогресс данными из файла?')) return;
-      applyProgress(progress);
+      applyProgress({...progress,collections:S.collections||[]});
+      leaveProfile();
       if (progress.wrongDays) S.wrongDays = progress.wrongDays;
       if (isCount(progress.lateSessions)) S.lateSessions = progress.lateSessions;
       if (isCount(progress.earlySessions)) S.earlySessions = progress.earlySessions;

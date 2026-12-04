@@ -16,8 +16,3 @@ function themePicker() {
     '<label><input type="radio" name="theme" value="'+id+'" '+(active===id?'checked':'')+'><i aria-hidden="true" style="background:linear-gradient(125deg,'+bg+' 52%,'+ink+' 52%)"></i>'+label+'</label>').join('')+'</fieldset>';
 }
 try { applyTheme(localStorage.getItem('skillup.theme')); } catch { applyTheme('violet'); }
-document.addEventListener('change',e=>{
-  if (!e.target.matches('.theme-picker input:checked')) return;
-  applyTheme(e.target.value);
-  try {localStorage.setItem('skillup.theme',e.target.value);} catch {}
-});
