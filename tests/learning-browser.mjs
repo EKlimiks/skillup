@@ -544,9 +544,9 @@ try {
   await check('Offline reload and dirty state sync on reconnect', async () => {
     await wait('navigator.serviceWorker.controller');
     const cache = await ev('caches.keys()');
-    assert(cache.includes('skillup-v14'));
-    const urls = await ev('caches.open("skillup-v14").then(c=>c.keys()).then(r=>r.map(i=>i.url))');
-    for(const file of ['study.js','profile.js','arcade.js'])assert(urls.some(url=>url.endsWith('/'+file)));
+    assert(cache.includes('skillup-v15'));
+    const urls = await ev('caches.open("skillup-v15").then(c=>c.keys()).then(r=>r.map(i=>i.url))');
+    for(const file of ['study.js','profile.js','arcade.js','spatial.js'])assert(urls.some(url=>url.endsWith('/'+file)));
     assert(urls.every((url) => !url.includes('/api/')));
     await click('#back-today');
     await page('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
@@ -593,8 +593,8 @@ try {
       await click('[data-tab="today"]');
       await click('#open-games');
       await wait('document.querySelector("#to-word use")?.getBBox().width>0');
-      assert.equal(await ev('document.querySelectorAll(".arcade-tile .ui-icon use").length === 10'),true);
-      for(const id of ['word','math','pairs','series','bits','algorithm','circuit','cipher','cargo','lock','focus','map','me']){
+      assert.equal(await ev('document.querySelectorAll(".arcade-tile .ui-icon use").length === 12'),true);
+      for(const id of ['word','math','pairs','series','bits','algorithm','mosaic','mirrors','circuit','cipher','cargo','lock','focus','map','me']){
         if(id==='focus')await click('#back-today');
         await click('#to-'+id);
         assert(await ev('document.documentElement.scrollWidth <= innerWidth'),id+' at '+w);
@@ -645,9 +645,25 @@ try {
     await click('#back-today');assert.equal(await ev('document.querySelector("#to-me").dataset.frame'),'aurora');
   });
 
+  await check('Spatial puzzles: slide, undo, resume, reflect and finish',async()=>{
+    await click('#open-games');await click('[data-category="Пространство"]');await click('#to-mosaic');
+    const before=await ev('JSON.stringify(S.arcade.mosaic.tiles)');
+    await click('[data-slide]:not(:disabled)');await click('#back-games');await click('#to-mosaic');
+    assert.equal(await ev('S.arcade.mosaic.moves'),1);await click('#slide-undo');
+    assert.equal(await ev('JSON.stringify(S.arcade.mosaic.tiles)'),before);
+    await ev('Object.assign(S.arcade.mosaic,{tiles:[0,1,2,3,4,5,6,8,7],blank:7});render()');
+    await click('[data-slide="8"]');await click('#puzzle-new');await click('#back-games');await click('#to-mirrors');
+    const solve=await ev(`(()=>{const r=S.arcade.mirrors,indices=r.layout.flatMap((m,i)=>m?[i]:[]);
+      for(let mask=1;mask<16;mask++){const layout=[...r.layout],flips=indices.filter((_,k)=>mask&(1<<k));
+        for(const i of flips)layout[i]=layout[i]==='/'?String.fromCharCode(92):'/';
+        if(mirrorRay({...r,layout}).won)return flips;}})()`);
+    assert(solve);for(const i of solve)await click('[data-mirror="'+i+'"]');
+    await click('#puzzle-new');await click('#back-games');await click('#back-today');
+  });
+
   await check('Four new games can be solved, resumed and restarted',async()=>{
-    await click('#open-games');await click('[data-category="Логика"]');
-    assert.equal(await ev('document.querySelectorAll(".arcade-tile").length'),4);
+    await click('#open-games');await click('[data-category="Пространство"]');
+    assert.equal(await ev('document.querySelectorAll(".arcade-tile").length'),3);
     await click('#to-circuit');
     const solve=await ev(`(()=>{const tiles=S.arcade.circuit.tiles.slice(),turns=[];
       function orient(i){if(i===16)return poweredNodes(tiles).size===16;
@@ -658,7 +674,7 @@ try {
         }return false;}return orient(0)?turns:null;})()`);
     assert(solve);for(let i=0;i<16;i++)for(let n=0;n<solve[i];n++)await click('[data-wire="'+i+'"]');
     assert(await has('#puzzle-new'));await shot('energized-network');await click('#puzzle-new');await click('#back-games');
-    assert(await ev(`document.querySelector('[data-category="Логика"]').getAttribute("aria-pressed")==="true"`));
+    assert(await ev(`document.querySelector('[data-category="Пространство"]').getAttribute("aria-pressed")==="true"`));
     await click('[data-category="Все"]');await click('#to-cipher');await input('#cipher-input','ТЕСТ');await ev('document.querySelector("#cipher-form").requestSubmit()');
     assert.equal(await ev('S.arcade.cipher.status'),'wrong');
     await input('#cipher-input',await ev('transmissions[S.arcade.cipher.id][0].toLowerCase()'));await ev('document.querySelector("#cipher-form").requestSubmit()');

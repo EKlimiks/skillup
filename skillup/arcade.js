@@ -1,10 +1,12 @@
 const GAME_MENU = [
+  ['mosaic','Мозаика','Сдвигайте фрагменты горного пейзажа','Пространство','mountain'],
   ['word','Пять букв','Угадайте слово по определению','Слова','grid-2x2'],
   ['lock','Кодовый замок','Раскройте комбинацию из трёх цифр','Логика','lock-keyhole'],
   ['math','Счёт в уме','Решите пять примеров без калькулятора','Числа','calculator'],
   ['pairs','Химические пары','Найдите символ каждого элемента','Наука','flask-conical'],
   ['cipher','Шифровальщик','Прочитайте зашифрованное слово','Слова','keyboard'],
-  ['circuit','Энергосеть','Соедините 16 узлов со станцией','Логика','workflow'],
+  ['circuit','Энергосеть','Соедините 16 узлов со станцией','Пространство','workflow'],
+  ['mirrors','Зеркала','Направьте луч в приёмник','Пространство','crosshair'],
   ['series','Продолжи ряд','Вычислите следующее число','Числа','chart-no-axes-combined'],
   ['bits','Двоичный пульт','Соберите число из восьми битов','Наука','sliders-horizontal'],
   ['cargo','Грузовой отсек','Уложите самый ценный груз','Логика','layers'],
@@ -12,7 +14,7 @@ const GAME_MENU = [
 ];
 let arcadeCategory='Все';
 function arcadeMenu(){
-  const categories=['Все','Логика','Числа','Слова','Наука'];
+  const categories=['Все','Пространство','Логика','Числа','Слова','Наука'];
   const filters=categories.map(name=>
     `<button data-category="${name}" aria-pressed="${arcadeCategory===name}">${name}</button>`).join('');
   const cards=GAME_MENU.filter(game=>arcadeCategory==='Все'||game[3]===arcadeCategory)
@@ -28,6 +30,8 @@ function arcadeMenu(){
 }
 /* Раунды сохраняются вместе с локальным состоянием аккаунта. */
 const EXTRA_GAMES = {
+  mosaic:{title:'Мозаика',intro:'Соберите пейзаж по образцу. Нажмите на фрагмент рядом с пустой клеткой, чтобы сдвинуть его.',create:newMosaic,panel:mosaicPanel},
+  mirrors:{title:'Зеркала',intro:'Нажимайте на зеркала, чтобы менять их наклон. Проведите луч от источника слева до кольца справа.',create:newMirrors,panel:mirrorsPanel},
   circuit: {title:'Энергосеть', intro:'Поворачивайте узлы на четверть оборота. Подайте ток от станции ко всем 16 узлам.', create:newCircuit, panel:circuitPanel},
   cipher: {title:'Шифровальщик', intro:'Каждую букву сдвинули по алфавиту на одинаковое число позиций. Восстановите сообщение.', create:newCipher, panel:cipherPanel},
   cargo: {title:'Грузовой отсек', intro:'Подберите самый ценный груз, который поместится на борту. Каждый контейнер можно взять один раз.', create:newCargo, panel:cargoPanel},
@@ -218,5 +222,6 @@ function bindExtraGames(on){
   on('#cipher-form','submit',e=>{e.preventDefault();const guess=document.querySelector('#cipher-input').value.trim().toUpperCase().replace(/Ё/g,'Е');r.status=guess===transmissions[r.id][0]?'won':'wrong';refresh(r.status==='won'?'#puzzle-new':'#cipher-input');});
   document.querySelectorAll('[data-cargo]').forEach(b=>b.onclick=()=>{r.mask^=1<<Number(b.dataset.cargo);r.checked=false;refresh('[data-cargo="'+b.dataset.cargo+'"]');});
   on('#cargo-check','click',()=>{r.checked=true;refresh(cargoTotals(r,r.mask).value===bestCargo(r)?'#puzzle-new':'#cargo-check');});
+  if(screen==='mosaic'||screen==='mirrors')bindSpatial(on,r,refresh);
   if(screen==='lock')bindLock(on,r,refresh);
 }

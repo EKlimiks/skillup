@@ -169,7 +169,7 @@ function screenToday() {
 
       <button class="arcade-entry" id="open-games">
         <svg class="ui-icon" aria-hidden="true"><use href="ui-icons.svg#grid-2x2"></use></svg>
-        <span><b>Игровая пауза</b><small>Выбрать игру · 10 игр</small></span>
+        <span><b>Игровая пауза</b><small>Выбрать игру · ${GAME_MENU.length} игр</small></span>
         <svg class="ui-icon" aria-hidden="true"><use href="ui-icons.svg#chevron-right"></use></svg>
       </button>
 

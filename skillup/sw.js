@@ -9,7 +9,7 @@
    Номер версии поднимаем при каждом изменении списка файлов —
    так браузеры переустанавливают кеш. */
 
-const CACHE = 'skillup-v14';
+const CACHE = 'skillup-v15';
 const FILES = [
   './',
   './index.html',
@@ -25,6 +25,7 @@ const FILES = [
   './study.js',
   './games.js',
   './arcade.js',
+  './spatial.js',
   './profile.js',
   './word-list.js',
   './manifest.json',
