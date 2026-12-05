@@ -469,10 +469,9 @@ function screenMe() {
   </div>
   <h2 class="sect">Промокод</h2>
   <form class="card card--pad puzzle-form" id="promo-form">
-    <label for="promo-code">Код на 9 999 гемов</label>
-    <input class="ans-input" id="promo-code" placeholder="SKILLUP9999" maxlength="48" autocomplete="off" autocapitalize="characters" spellcheck="false" required>
+    <input class="ans-input" id="promo-code" aria-label="Промокод" maxlength="48" autocomplete="off" autocapitalize="characters" spellcheck="false" required>
     <button class="btn btn--primary">Активировать</button>
-    <span id="promo-status" role="status">${S.promoRedeemed?'Промокод SKILLUP9999 уже активирован.':''}</span>
+    <span id="promo-status" role="status">${S.promoRedeemed?'Уже активирован.':''}</span>
   </form>`;
 }
 
@@ -486,14 +485,14 @@ function render() {
   const studying = session && !session.paused;
   const immersive = !!studying;
   nav.hidden = !accessible || immersive;
-  const page = !accessible ? 'welcome' : immersive ? 'study' : screen || tab;
+  const page = guestReturnState ? screen : !accessible ? 'welcome' : immersive ? 'study' : screen || tab;
   if (page!=='me' || profileDraft?.state!==S) leaveProfile();
   if (document.body.dataset.page !== page) window.scrollTo(0, 0);
   document.body.dataset.page = page;
 
   /* знакомство показывается до всего остального и без нижнего меню,
      чтобы не отвлекать */
-  if (!S.settings.onboarded) {
+  if (!guestReturnState && !S.settings.onboarded) {
     if (nav) nav.hidden = true;
     app.innerHTML = screenOnboarding();
     bindOnboarding();
@@ -502,7 +501,7 @@ function render() {
 
   /* Аккаунт обязателен: без него карточки и уроки недоступны.
      Гость видит только знакомство и экран входа. */
-  if (!loggedIn()) {
+  if (!guestReturnState && !loggedIn()) {
     if (nav) nav.hidden = true;
     app.innerHTML = screenAuth();
     bindAuth();
@@ -545,6 +544,7 @@ function render() {
     if (active) b.setAttribute('aria-current', 'page');
     else b.removeAttribute('aria-current');
   });
+  if(guestReturnState)return;
   persistSession();
   setSyncState();
 
@@ -648,6 +648,7 @@ function bind() {
   on('#to-map', 'click', () => { tab = 'map'; render(); });
   on('#back-today', 'click', () => {
     const fromMenu=screen==='arcade';
+    if(fromMenu && guestReturnState){S=guestReturnState;guestReturnState=null;}
     screen=null;tab='today';render();
     if(fromMenu)document.querySelector('#open-games')?.focus();
   });

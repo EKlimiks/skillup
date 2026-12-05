@@ -68,7 +68,7 @@ const server = createServer(async (req, res) => {
       p.collections=previous?.collections||[];
       p.promoRedeemed=!!previous?.promoRedeemed;
       if(data.promo_code){
-        if(p.promoRedeemed || data.promo_code!=='SKILLUP9999')return json(res,{message:'Промокод недоступен'},422);
+        if(p.promoRedeemed || data.promo_code!=='DEMO-FIXTURE')return json(res,{message:'Промокод недоступен'},422);
         p.promoRedeemed=true;p.gems+=9999;
       }
       if(data.purchase_collection && !p.collections.includes(data.purchase_collection)){
@@ -549,14 +549,25 @@ try {
   await check('Offline reload and dirty state sync on reconnect', async () => {
     await wait('navigator.serviceWorker.controller');
     const cache = await ev('caches.keys()');
-    assert(cache.includes('skillup-v16'));
-    const urls = await ev('caches.open("skillup-v16").then(c=>c.keys()).then(r=>r.map(i=>i.url))');
+    assert(cache.includes('skillup-v17'));
+    const urls = await ev('caches.open("skillup-v17").then(c=>c.keys()).then(r=>r.map(i=>i.url))');
     for(const file of ['study.js','profile.js','arcade.js','spatial.js'])assert(urls.some(url=>url.endsWith('/'+file)));
     assert(urls.every((url) => !url.includes('/api/')));
     await click('#back-today');
     await page('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
     await page('Page.reload');
     await wait('document.querySelector(".hero") && !navigator.onLine');
+    await click('#open-games');
+    const ids=await ev('GAME_MENU.map(g=>g[0])');
+    for(const id of ids){
+      await click('#to-'+id);
+      await ev('window.oldRound=S.arcade[screen];window.oldGems=S.gems');
+      if(await ev('document.querySelector("#restart-game").hidden'))await click(await has('#puzzle-new')?'#puzzle-new':'#'+id+'-new');
+      await click('#restart-game');
+      assert(await ev('S.arcade[screen]!==window.oldRound && S.gems===window.oldGems && !navigator.onLine'));
+      await click('#back-games');
+    }
+    await click('#back-today');
     await click('#to-me');
     await wait('document.querySelector(".synced").textContent === "Офлайн"');
     await ev('addXp(15); save()');
@@ -647,9 +658,9 @@ try {
     await wait('S.gems===11 && savedFrame()==="aurora"');
     await click('input[name=frame][value=basic]');await click('#profile-save');
     await click('input[name=frame][value=aurora]');await click('#profile-save');assert.equal(await ev('S.gems'),11);
-    await input('#promo-code','skillup9999');await ev('document.querySelector("#promo-form").requestSubmit()');
+    await input('#promo-code','demo-fixture');await ev('document.querySelector("#promo-form").requestSubmit()');
     await wait('S.gems===10010 && S.promoRedeemed && !document.querySelector("#app").inert');
-    await input('#promo-code','skillup9999');await ev('document.querySelector("#promo-form").requestSubmit()');
+    await input('#promo-code','demo-fixture');await ev('document.querySelector("#promo-form").requestSubmit()');
     await wait('!document.querySelector("#app").inert');assert.equal(await ev('S.gems'),10010);
     await click('#back-today');assert.equal(await ev('document.querySelector("#to-me").dataset.frame'),'aurora');
   });
@@ -732,6 +743,14 @@ try {
     assert.equal(accounts.get('learner@example.test').progress.xp, 0);
     await click('#logout');
     await wait('document.querySelector("#au-switch")');
+    await page('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});
+    const accountCopy=await ev('localStorage.getItem(KEY)');
+    await click('#guest-games');await click('#to-lock');await input('#lock-digit-1','888');await click('#lock-check');
+    await page('Page.reload');await wait('document.querySelector("#guest-games")');await click('#guest-games');await click('#to-lock');
+    assert(await ev('S.arcade.lock.guesses.includes("888") && !navigator.onLine'));
+    await click('#back-games');await click('#back-today');
+    assert.equal(await ev('localStorage.getItem(KEY)'),accountCopy);
+    await page('Network.emulateNetworkConditions',{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1});
     await click('#au-switch');
     await fill('#au-name', 'Другой ученик');
     await fill('#au-pass2', 'sample-password');

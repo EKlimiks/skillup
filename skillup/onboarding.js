@@ -38,6 +38,7 @@ function screenOnboarding() {
         <div class="ob__feat"><b>${ACHIEVEMENTS.length}</b><span>наград</span></div>
       </div>
       <button class="btn btn--primary" id="ob-next">Начать</button>
+      ${loggedIn()?'':guestGamesButton()}
       <button class="btn btn--quiet" id="ob-skip">Пропустить знакомство</button>
       <p class="ob__note">Знакомство можно пройти позже в профиле</p>
     </div>`;
@@ -113,6 +114,7 @@ function bindOnboarding() {
 
   on('#ob-next', () => { obStep = Math.min(3, obStep + 1); render(); });
   on('#ob-back', () => { obStep = Math.max(0, obStep - 1); render(); });
+  on('#guest-games',enterGuestGames);
   on('#ob-skip', finishOnboarding);
   on('#ob-done', finishOnboarding);
 
@@ -177,10 +179,21 @@ function screenAuth() {
         ${isLogin ? 'Зарегистрироваться' : 'У меня уже есть аккаунт'}
       </button>
     </form>
+    ${guestGamesButton()}
   </div>`;
 }
 
+function guestGamesButton(){
+  return '<button type="button" class="btn btn--ghost" id="guest-games">Играть без аккаунта</button>';
+}
+function enterGuestGames(){
+  if(authBusy || loggedIn() || guestReturnState)return;
+  guestReturnState=S;S=load(GUEST_GAME_KEY);
+  arcadeCategory='Все';screen='arcade';render();
+  document.querySelector('#arcade-heading')?.focus();
+}
 function bindAuth() {
+  document.querySelector('#guest-games')?.addEventListener('click',enterGuestGames);
   document.getElementById('au-switch').addEventListener('click', () => {
     authMode = authMode === 'login' ? 'register' : 'login';
     render();

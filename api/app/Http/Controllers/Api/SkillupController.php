@@ -31,7 +31,7 @@ use Illuminate\Validation\ValidationException;
  */
 class SkillupController extends Controller
 {
-    private const PROMO_CODE = 'SKILLUP9999';
+    private const PROMO_DIGEST = '645dac6550a94f62908ce3097d3e88ae2ede1eb068a899eb5218444531449189';
     private const PROMO_GEMS = 9999;
     private const COLLECTION_PRICES = ['aurora' => 18, 'solar' => 45, 'prism' => 90];
 
@@ -168,7 +168,7 @@ class SkillupController extends Controller
                 }
             }
             if (isset($data['promo_code'])) {
-                if (strtoupper(trim($data['promo_code'])) !== self::PROMO_CODE) {
+                if (! hash_equals(self::PROMO_DIGEST, hash('sha256', strtoupper(trim($data['promo_code']))))) {
                     return response()->json(['message' => 'Промокод не найден. Проверьте написание.'], 422);
                 }
                 if ($redeemed) {

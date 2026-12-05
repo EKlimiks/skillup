@@ -66,7 +66,23 @@ function wordScreen() {
     '<button class="btn btn--ghost" id="word-hint" '+(S.gems<HINT_COST?'disabled':'')+'>Открыть букву · '+HINT_COST+' ◆</button>')+
     '<p class="muted-note">У вас '+S.gems+' ◆. Гемы зарабатываются в уроках. Можно играть без подсказки.</p>');
 }
-function gameBack() {return '<button class="icon back" id="back-games" aria-label="К меню игр"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="ui-icons.svg#chevron-left"></use></svg></button>';}
+function gameBack(){
+  return `<div class="game-toolbar"><button class="icon back" id="back-games" aria-label="К меню игр"><svg class="ui-icon" aria-hidden="true"><use href="ui-icons.svg#chevron-left"></use></svg></button>
+    <button class="btn btn--ghost" id="restart-game"><svg class="ui-icon" aria-hidden="true"><use href="ui-icons.svg#repeat"></use></svg>Начать заново</button></div>`;
+}
+function restartGame(){
+  const starters={word:beginWord,math:newMath,pairs:startPairs,series:startSeries,bits:newLogicRound,algorithm:newLogicRound};
+  if(Object.hasOwn(starters,screen))starters[screen](screen);
+  else {
+    const previous=S.arcade[screen];
+    const next=EXTRA_GAMES[screen].create();
+    if(screen==='mosaic')next.scene=previous.scene||0;
+    S.arcade[screen]=next;save(false);
+  }
+  render();
+  document.querySelector('#restart-game')?.focus({preventScroll:true});
+  toast('Новый раунд');
+}
 function newMath() {
   const pick=(min,max)=>min+Math.floor(Math.random()*(max-min+1));
   const a=pick(17,43), b=pick(2,7)*40, c=pick(12,28), d=pick(12,28), e=pick(11,24);
@@ -92,6 +108,11 @@ function mathScreen() {
     '<form id="math-form"><label for="math-input">Ваш ответ</label><input class="ans-input" id="math-input" inputmode="numeric" pattern="[0-9]{1,3}" required maxlength="3"><button class="btn btn--primary">Проверить</button></form>')+'</div>';
 }
 function bindGames(on) {
+  const restart=document.querySelector('#restart-game');
+  if(restart){
+    restart.hidden=!!document.querySelector('#puzzle-new,#'+screen+'-new');
+    restart.addEventListener('click',restartGame);
+  }
   on('#to-word','click',()=>{ if(!S.arcade?.word) beginWord(); screen='word';render(); });
   on('#to-math','click',()=>{ const r=S.arcade?.math; if(!r || (!r.answers.length && !r.tasks[0].tip)) newMath(); screen='math';render(); });
   on('#word-new','click',()=>{beginWord();render();});

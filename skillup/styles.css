@@ -816,3 +816,8 @@ body:has(.profile-editbar:not([hidden])) #app {padding-bottom:160px;}
 
 .mosaic-choice {display:flex;align-items:center;gap:12px;flex-wrap:wrap;}
 .mosaic-choice select {max-width:100%;min-height:44px;background:var(--card2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:6px 12px;font:inherit;}
+
+.game-toolbar {display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;}
+.game-toolbar .back,.game-toolbar .btn {margin:0;}
+.game-toolbar .btn {width:auto;gap:8px;}
+.game-toolbar .btn .ui-icon {width:17px;height:17px;}

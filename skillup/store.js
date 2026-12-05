@@ -76,6 +76,8 @@ function blank() {
   };
 }
 
+const GUEST_GAME_KEY='skillup.guest-games';
+let guestReturnState=null;
 let S = load();
 
 function load(key = KEY) {
@@ -106,7 +108,7 @@ function save(sync = true) {
     scheduleSync();
   }
   try {
-    localStorage.setItem(KEY, JSON.stringify(S));
+    localStorage.setItem(guestReturnState ? GUEST_GAME_KEY : KEY, JSON.stringify(S));
   } catch (e) {
     /* приватный режим Safari может запрещать запись — приложение
        продолжит работать, просто не сохранит прогресс */
