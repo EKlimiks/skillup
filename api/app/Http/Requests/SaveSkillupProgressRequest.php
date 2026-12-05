@@ -31,7 +31,8 @@ class SaveSkillupProgressRequest extends FormRequest
         return [
             'progress' => ['required', 'array'],
             'client_updated_at' => ['nullable', 'date'],
-            'base_revision' => ['required_with:purchase_collection', 'integer', 'min:0'],
+            'base_revision' => ['required_with:purchase_collection,promo_code', 'integer', 'min:0'],
+            'promo_code' => ['sometimes', 'required', 'string', 'max:48', 'prohibits:purchase_collection'],
             'purchase_collection' => ['sometimes', 'string', 'in:aurora,solar,prism'],
         ];
     }

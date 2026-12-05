@@ -4,6 +4,10 @@ const THEMES = {
   rose: ['Розовая','#291622','#f4accc'],
   night: ['Графит','#121417','#c0c6d0'],
   light: ['Светлая','#f6f7fa','#47568b'],
+  sand: ['Песок','#faf3e6','#855719'],
+  plum: ['Слива','#23112d','#e7a4ee'],
+  amber: ['Янтарь','#20170e','#f8c460'],
+  ocean: ['Океан','#091b2b','#6dd6ff'],
 };
 function applyTheme(id) {
   if (!Object.hasOwn(THEMES,id)) id='violet';

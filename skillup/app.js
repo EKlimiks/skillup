@@ -466,7 +466,14 @@ function screenMe() {
   <div class="card card--pad profile-actions">
     <button class="btn btn--quiet danger" id="reset">Сбросить весь прогресс</button>
     <button class="btn btn--quiet danger" id="del-acc">Удалить аккаунт и данные</button>
-  </div>`;
+  </div>
+  <h2 class="sect">Промокод</h2>
+  <form class="card card--pad puzzle-form" id="promo-form">
+    <label for="promo-code">Код на 9 999 гемов</label>
+    <input class="ans-input" id="promo-code" placeholder="SKILLUP9999" maxlength="48" autocomplete="off" autocapitalize="characters" spellcheck="false" required>
+    <button class="btn btn--primary">Активировать</button>
+    <span id="promo-status" role="status">${S.promoRedeemed?'Промокод SKILLUP9999 уже активирован.':''}</span>
+  </form>`;
 }
 
 /* ─────────────── занятие карточками ─────────────── */
@@ -605,7 +612,7 @@ function bind() {
       if (token !== auth?.token) return;
       if (!validProgressFile(progress)) throw new Error('Формат файла');
       if (S.xp && !confirm('Заменить текущий прогресс данными из файла?')) return;
-      applyProgress({...progress,collections:S.collections||[]});
+      applyProgress({...progress,collections:S.collections||[],promoRedeemed:!!S.promoRedeemed});
       leaveProfile();
       if (progress.wrongDays) S.wrongDays = progress.wrongDays;
       if (isCount(progress.lateSessions)) S.lateSessions = progress.lateSessions;

@@ -128,7 +128,7 @@ async function apiDeleteAccount() {
 }
 
 function progressPayload(state = S, revision) {
-  const keys = [...PROGRESS_NUMBERS, ...PROGRESS_MAPS, 'version', 'lastActive', 'stats', 'skillsTouched', 'settings','collections'];
+  const keys = [...PROGRESS_NUMBERS, ...PROGRESS_MAPS, 'version', 'lastActive', 'stats', 'skillsTouched', 'settings','collections','promoRedeemed'];
   const progress = Object.fromEntries(keys.map((key) => [key, state[key]]));
   return { progress, client_updated_at: new Date(state.syncAt || Date.now()).toISOString(), base_revision: revision };
 }
@@ -151,6 +151,7 @@ function validProgressFile(data) {
 /* Словари старых версий API иногда приходят как пустые массивы. */
 function applyProgress(progress) {
   if (!progress || typeof progress !== 'object') return;
+  if (typeof progress.promoRedeemed==='boolean')S.promoRedeemed=progress.promoRedeemed;
   if (Array.isArray(progress.collections)) S.collections=progress.collections.filter(id=>['aurora','solar','prism'].includes(id));
   for (const key of PROGRESS_MAPS) {
     const value = progress[key];

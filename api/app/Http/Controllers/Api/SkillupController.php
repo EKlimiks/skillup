@@ -31,6 +31,8 @@ use Illuminate\Validation\ValidationException;
  */
 class SkillupController extends Controller
 {
+    private const PROMO_CODE = 'SKILLUP9999';
+    private const PROMO_GEMS = 9999;
     private const COLLECTION_PRICES = ['aurora' => 18, 'solar' => 45, 'prism' => 90];
 
     /**
@@ -137,8 +139,12 @@ class SkillupController extends Controller
             $serverAt = $row?->client_updated_at;
             $newerOnServer = $clientAt && $serverAt && $serverAt->greaterThan($clientAt);
             $owned = $server['collections'] ?? [];
+            $redeemed = $server['promoRedeemed'] ?? false;
             if ($merge && isset($local['gems']) && is_numeric($local['gems'])) {
                 // Учтём покупки, о которых устройство ещё не знало, в его снимке баланса.
+                if ($redeemed && ($local['promoRedeemed'] ?? false) !== true) {
+                    $local['gems'] = (int) $local['gems'] + self::PROMO_GEMS;
+                }
                 $known = $local['collections'] ?? [];
                 foreach ($owned as $id) {
                     if (! is_array($known) || ! in_array($id, $known, true)) {
@@ -161,6 +167,18 @@ class SkillupController extends Controller
                     $owned[] = $purchase;
                 }
             }
+            if (isset($data['promo_code'])) {
+                if (strtoupper(trim($data['promo_code'])) !== self::PROMO_CODE) {
+                    return response()->json(['message' => 'Промокод не найден. Проверьте написание.'], 422);
+                }
+                if ($redeemed) {
+                    return response()->json(['message' => 'Этот аккаунт уже получил гемы по промокоду.'], 422);
+                }
+                $progress = $server;
+                $progress['gems'] = ($server['gems'] ?? 0) + self::PROMO_GEMS;
+                $redeemed = true;
+            }
+            $progress['promoRedeemed'] = $redeemed;
             $progress['collections'] = $owned;
             $row ??= new SkillupProgress(['user_id' => $user->id]);
             $row->revision = $revision + 1;

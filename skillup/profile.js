@@ -75,19 +75,21 @@ function updateProfileBar(){
   saveButton.disabled=d.busy || !!pending || shortage;
   bar.querySelector('[role=status]').textContent=d.busy?'Сохранение…':pending?'Подготовка фото…':shortage?'Нужно ещё '+(cost-S.gems)+' '+plural(cost-S.gems,'гем','гема','гемов'):'Предпросмотр';
 }
-async function purchaseFrame(id){
-  if(!isOnline())throw Error('Для покупки подключитесь к интернету. Примерка доступна офлайн.');
+async function updateWallet(action){
+  if(!isOnline())throw Error('Для изменения баланса подключитесь к интернету.');
   const owner=auth?.token;
   const synced=await syncNow();
   if(!synced.ok)throw Error(synced.error || 'Синхронизация ещё идёт. Повторите покупку.');
   if(!owner || auth?.token!==owner)throw Error('Аккаунт изменился.');
-  if(S.collections?.includes(id))return;
+  if(action.purchase_collection && S.collections?.includes(action.purchase_collection))return;
   const snapshot=progressPayload(S,S.syncRevision);
-  const request=req('/skillup/progress',{method:'PUT',body:{...snapshot,purchase_collection:id}});
+  const request=req('/skillup/progress',{method:'PUT',body:{...snapshot,...action}});
   inFlight=request.then(reply=>{
     if(auth?.token!==owner)throw Error('Аккаунт изменился.');
-    if(!reply.progress?.collections?.includes(id))throw Error('Сервер не подтвердил покупку. Обновите страницу.');
+    if(action.promo_code && !reply.progress?.promoRedeemed)throw Error('Сервер не подтвердил активацию.');
+    if(action.purchase_collection && !reply.progress?.collections?.includes(action.purchase_collection))throw Error('Сервер не подтвердил покупку. Обновите страницу.');
     S.collections=reply.progress.collections;
+    S.promoRedeemed=!!reply.progress.promoRedeemed;
     S.gems=Math.max(0,reply.progress.gems+S.gems-snapshot.progress.gems);
     S.syncRevision=reply.revision;
     save(false);
@@ -102,7 +104,7 @@ async function saveProfile(){
   const nav=document.querySelector('.nav');app.inert=nav.inert=true;
   try{
     if(d.changes.has('reminder') && d.reminder && !S.settings.reminder)d.reminder=await askNotify();
-    if(profileCost(d))await purchaseFrame(d.frame);
+    if(profileCost(d))await updateWallet({purchase_collection:d.frame});
     if(profileDraft!==d || S!==d.state || !loggedIn())return;
     const settings={...S.settings};
     for(const key of ['goal','sound','reminder'])if(d.changes.has(key))settings[key]=d[key];
@@ -124,6 +126,23 @@ async function saveProfile(){
 function bindProfile(on){
   if(!document.querySelector('.profile-banner'))return;
   const d=editProfile();
+  on('#promo-form','submit',async event=>{
+    event.preventDefault();
+    const form=event.currentTarget,button=form.querySelector('button'),code=form.querySelector('input').value.trim().toUpperCase();
+    if(button.disabled || !code)return;
+    const nav=document.querySelector('.nav');
+    button.disabled=app.inert=nav.inert=true;
+    let message;
+    try{
+      await updateWallet({promo_code:code});message='Начислено 9 999 гемов. Баланс: '+S.gems+'.';
+      render();
+    }catch(error){message=error.status===409?'Баланс изменился. Повторите активацию.':error.message;}
+    finally{
+      app.inert=nav.inert=button.disabled=false;
+      const status=document.querySelector('#promo-status');
+      if(status)status.textContent=message;
+    }
+  });
   on('.cover-picker','change',e=>{
     if(!Object.hasOwn(COVERS,e.target.value))return;
     delete d.uploads.cover;delete d.profileImages.cover;d.profileCover=e.target.value;

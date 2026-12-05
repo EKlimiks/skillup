@@ -1,5 +1,5 @@
 const GAME_MENU = [
-  ['mosaic','Мозаика','Сдвигайте фрагменты горного пейзажа','Пространство','mountain'],
+  ['mosaic','Мозаика','Соберите рисунок по образцу','Пространство','mountain'],
   ['word','Пять букв','Угадайте слово по определению','Слова','grid-2x2'],
   ['lock','Кодовый замок','Раскройте комбинацию из трёх цифр','Логика','lock-keyhole'],
   ['math','Счёт в уме','Решите пять примеров без калькулятора','Числа','calculator'],
@@ -30,12 +30,12 @@ function arcadeMenu(){
 }
 /* Раунды сохраняются вместе с локальным состоянием аккаунта. */
 const EXTRA_GAMES = {
-  mosaic:{title:'Мозаика',intro:'Соберите пейзаж по образцу. Нажмите на фрагмент рядом с пустой клеткой, чтобы сдвинуть его.',create:newMosaic,panel:mosaicPanel},
+  mosaic:{title:'Мозаика',intro:'Соберите рисунок по образцу. Нажмите на фрагмент рядом с пустой клеткой, чтобы сдвинуть его.',create:newMosaic,panel:mosaicPanel},
   mirrors:{title:'Зеркала',intro:'Нажимайте на зеркала, чтобы менять их наклон. Проведите луч от источника слева до кольца справа.',create:newMirrors,panel:mirrorsPanel},
   circuit: {title:'Энергосеть', intro:'Поворачивайте узлы на четверть оборота. Подайте ток от станции ко всем 16 узлам.', create:newCircuit, panel:circuitPanel},
   cipher: {title:'Шифровальщик', intro:'Каждую букву сдвинули по алфавиту на одинаковое число позиций. Восстановите сообщение.', create:newCipher, panel:cipherPanel},
   cargo: {title:'Грузовой отсек', intro:'Подберите самый ценный груз, который поместится на борту. Каждый контейнер можно взять один раз.', create:newCargo, panel:cargoPanel},
-  lock: {title:'Кодовый замок', intro:'Угадайте три разные цифры от 1 до 6. После проверки под каждой цифрой появится подсказка.', create:newLock, panel:lockPanel},
+  lock: {title:'Кодовый замок', intro:'Угадайте код от 000 до 999. Цифры могут повторяться. Зелёный — на месте, жёлтый — в другом месте, красный — лишняя цифра.', create:newLock, panel:lockPanel},
 };
 const directions=['север','восток','юг','запад'];
 function neighbor(i,dir){
@@ -120,19 +120,20 @@ function cargoPanel(r){
   return `<div class="circuit-meter"><span>Масса груза</span><strong>${total.weight} / ${r.capacity} кг</strong></div><div class="cargo-grid">${items}</div><p>Ценность груза: <b>${total.value}</b></p><p role="status">${total.weight>r.capacity?'Перегруз на '+(total.weight-r.capacity)+' кг. Снимите часть груза.':won?'Лучший груз собран!':r.checked?'Можно набрать ещё '+(best-total.value)+' очк. Попробуйте другой состав.':''}</p>${won?nextRound('Новая погрузка'):'<button class="btn btn--primary" id="cargo-check" '+(!r.mask || total.weight>r.capacity?'disabled':'')+'>Отправить груз</button>'}`;
 }
 function newLock(){
-  const digits=shuffledIndices(6).map(i=>i+1);
-  if(digits.slice(0,3).join('')===S.arcade?.lock?.code)digits[2]=digits[3];
-  return {code:digits.slice(0,3).join(''),guesses:[]};
+  const last=S.arcade?.lock?.code;
+  let n=Math.floor(Math.random()*(last==null?1000:999));
+  if(last!=null && n>=Number(last))n++;
+  return {code:String(n).padStart(3,'0'),guesses:[]};
 }
 function lockMarks(code,guess){
-  return Array.from(guess,(digit,i)=>digit===code[i]?'exact':code.includes(digit)?'moved':'absent');
+  return wordMarks(code,guess).map(mark=>mark==='near'?'moved':mark);
 }
 function lockPanel(r){
   const won=r.guesses.includes(r.code);
-  const labels={exact:'На месте',moved:'В другом месте',absent:'Нет в коде'};
+  const labels={exact:'На месте',moved:'В другом месте',absent:'Нет свободного совпадения'};
   const rows=r.guesses.map((guess,i)=>{
     const cells=lockMarks(r.code,guess).map((mark,j)=>
-      `<span class="lock-cell ${mark}"><b>${guess[j]}</b><small>${labels[mark]}</small></span>`).join('');
+      `<span class="lock-cell ${mark}" role="img" aria-label="${guess[j]} — ${labels[mark]}"><b>${guess[j]}</b></span>`).join('');
     return `<li><small>Ход ${i+1}</small><div>${cells}</div></li>`;
   }).reverse();
   const slots=[1,2,3].map(n=>`<input id="lock-digit-${n}" class="lock-digit" type="text" inputmode="numeric"
@@ -157,17 +158,13 @@ function bindLock(on,r,refresh){
   function update(message=''){
     const guess=combination();
     const reused=r.guesses.includes(guess);
-    const repeated=fields.some(f=>f.value && fields.some(other=>other!==f && other.value===f.value));
-    error.textContent=message || (repeated?'В коде три разные цифры. Замените повтор.':reused?'Этот код уже проверяли. Измените комбинацию.':'');
-    for(const field of fields){
-      const duplicate=field.value && fields.some(other=>other!==field && other.value===field.value);
-      field.setAttribute('aria-invalid',String(!!duplicate || reused));
-    }
-    check.disabled=guess.length!==3 || repeated || reused || !!message;
+    error.textContent=message || (reused?'Этот код уже проверяли. Измените комбинацию.':'');
+    for(const field of fields)field.setAttribute('aria-invalid',String(reused));
+    check.disabled=guess.length!==3 || reused || !!message;
   }
   function insert(text,i){
-    if(!/^[1-6]{1,3}$/.test(text)){
-      update('Введите от одной до трёх цифр от 1 до 6.');return;
+    if(!/^[0-9]{1,3}$/.test(text)){
+      update('Введите от одной до трёх цифр от 0 до 9.');return;
     }
     const start=text.length===3?0:i;
     if(start+text.length>fields.length){update('Для вставки двух цифр выберите первую или вторую ячейку.');return;}

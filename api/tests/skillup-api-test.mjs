@@ -348,6 +348,15 @@ const run = async () => {
   const staleWallet=await call('POST','/skillup/merge',{token,body:{progress:{...progressA,gems:30},base_revision:again.json.revision,client_updated_at:'2030-01-01T10:00:00Z'}})
   check('отложенный заработок второго устройства учитывает стоимость покупки',staleWallet.json?.progress.gems===12 && staleWallet.json.progress.collections.includes('aurora'))
 
+  const promo=(code,base)=>call('PUT','/skillup/progress',{token,body:{promo_code:code,base_revision:base,progress:{xp:0,gems:0}}})
+  check('неизвестный промокод отклонён',(await promo('UNKNOWN',staleWallet.json.revision)).status===422)
+  const claims=await Promise.all([promo('skillup9999',staleWallet.json.revision),promo('SKILLUP9999',staleWallet.json.revision)])
+  const claimed=claims.find(r=>r.status===200)
+  check('параллельная активация начисляет 9999 ровно один раз',claims.some(r=>r.status===409) && claimed?.json.progress.gems===10011 && claimed.json.progress.promoRedeemed)
+  check('повтор на актуальной версии отклонён',(await promo('SKILLUP9999',claimed.json.revision)).status===422)
+  const resetWallet=await call('PUT','/skillup/progress',{token,body:{base_revision:claimed.json.revision,progress:{xp:0,gems:0}}})
+  check('после сброса повторное начисление невозможно',resetWallet.json.progress.promoRedeemed && (await promo('SKILLUP9999',resetWallet.json.revision)).status===422)
+
   const noConfirm = await call('DELETE', '/skillup/account', { token, body: {} })
   check('без confirm → 422', noConfirm.status === 422, `получено ${noConfirm.status}`)
   check('текст про подтверждение', /подтвердите удаление/i.test(JSON.stringify(noConfirm.json?.errors ?? {})),

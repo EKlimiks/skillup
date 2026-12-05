@@ -639,7 +639,7 @@ body[data-page="me"] .row + .row { border-top:1px solid var(--line); }
 
 :root[data-theme="light"] { --bg:#f6f7fa; --card:#ffffff; --card2:#eef0f6; --line:#c7cbd7; --text:#192031; --muted:#505970; --accent:#47568b; --accent2:#303e72; --accent-soft:#dfe4f4; --primary:#404f81; --on-accent:#ffffff; --rail:var(--card); }
 
-:root[data-theme="light"] {color-scheme:light;--ok:#176439;--ok-soft:#e2f4e9;--bad:#9d2342;--bad-soft:#fae6ec;--warn:#7b5000;}
+:root:is([data-theme="light"],[data-theme="sand"]) {color-scheme:light;--ok:#176439;--ok-soft:#e2f4e9;--bad:#9d2342;--bad-soft:#fae6ec;--warn:#7b5000;}
 .theme-picker {display:flex;flex-wrap:wrap;gap:8px;padding:14px 16px 18px;margin:12px 0 18px;border:1px solid var(--line);border-radius:16px;background:var(--card);}
 .theme-picker legend {padding:0 6px;font-weight:650;}
 .theme-picker label {display:flex;align-items:center;gap:6px;min-height:44px;padding:6px 10px;border:1px solid var(--line);border-radius:10px;cursor:pointer;}
@@ -675,7 +675,7 @@ body[data-page="me"] .row + .row { border-top:1px solid var(--line); }
 :root:not([data-theme="violet"]) :focus-visible { outline-color:var(--accent); }
 :root:not([data-theme="violet"]) ::selection { background:var(--accent-soft);color:var(--text); }
 :root[data-theme="forest"] body {background:radial-gradient(ellipse at top left,#153422,transparent 42rem),var(--bg);}
-:root[data-theme="light"] .rank__pct {color:var(--accent2)!important;}
+:root:is([data-theme="light"],[data-theme="sand"]) .rank__pct {color:var(--accent2)!important;}
 
 .ui-icon { display:inline-block; width:1.3em; height:1.3em; vertical-align:middle; flex:none; pointer-events:none; }
 .mapbtn__ico .ui-icon, .skill__ico .ui-icon, .award__ico .ui-icon { width:24px; height:24px; }
@@ -733,8 +733,9 @@ body[data-page="arcade"] #app {max-width:1080px;}
 .lock-log li>div {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;}
 .lock-log .lock-cell {display:grid;text-align:center;align-content:center;gap:2px;min-height:62px;background:var(--card2);border-radius:9px;padding:5px;color:var(--muted);}
 .lock-cell b {font:700 1.3rem monospace;}
-.lock-log .exact {background:#15523d;color:#dcffed;}
-.lock-log .moved {background:#564019;color:#ffedc8;}
+.lock-log .exact {background:#167747;color:#fff;}
+.lock-log .moved {background:#facc35;color:#312408;}
+.lock-log .absent {background:#b33142;color:#fff;}
 
 .circuit-meter {display:flex;justify-content:space-between;align-items:center;gap:12px;}
 .circuit-meter strong {color:var(--accent2);font-variant-numeric:tabular-nums;}
@@ -804,3 +805,14 @@ body:has(.profile-editbar:not([hidden])) #app {padding-bottom:160px;}
 .beam {position:absolute;inset:0;width:100%;height:100%;pointer-events:none;fill:var(--accent2);}
 .beam polyline {stroke:var(--accent);stroke-width:1.6;fill:none;}
 .beam .receiver {fill:var(--card);stroke:var(--text);stroke-width:1.5;}
+
+:root[data-theme="ocean"] { --bg:#091b2b; --card:#112c40; --card2:#19394f; --line:#3b5f75; --text:#e7f7ff; --muted:#abcddd; --accent:#6dd6ff; --accent2:#a4e7ff; --accent-soft:#194459; --primary:#10607c; --on-accent:#092333; --rail:var(--card); }
+
+:root[data-theme="amber"] { --bg:#20170e; --card:#302518; --card2:#423120; --line:#685238; --text:#fff5df; --muted:#dec9ac; --accent:#f8c460; --accent2:#ffdb91; --accent-soft:#4c391e; --primary:#82560f; --on-accent:#241904; --rail:var(--card); }
+
+:root[data-theme="plum"] { --bg:#23112d; --card:#321d3c; --card2:#43284d; --line:#674671; --text:#fff1ff; --muted:#d7bcdf; --accent:#e7a4ee; --accent2:#f9cef9; --accent-soft:#52305c; --primary:#754082; --on-accent:#2e1236; --rail:var(--card); }
+
+:root[data-theme="sand"] { --bg:#faf3e6; --card:#fffcf5; --card2:#f4e8d1; --line:#c4af89; --text:#342a19; --muted:#6d5940; --accent:#855719; --accent2:#644414; --accent-soft:#f2dfb9; --primary:#76531f; --on-accent:#ffffff; --rail:var(--card); }
+
+.mosaic-choice {display:flex;align-items:center;gap:12px;flex-wrap:wrap;}
+.mosaic-choice select {max-width:100%;min-height:44px;background:var(--card2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:6px 12px;font:inherit;}

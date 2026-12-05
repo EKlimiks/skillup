@@ -64,8 +64,13 @@ const server = createServer(async (req, res) => {
       if (rejectReset && data.progress.xp === 0) return json(res, {message: 'Сброс временно недоступен'}, 503);
       if (path.endsWith('merge')) mergeCount++;
       const previous = account.progress;
-      const p = data.purchase_collection ? {...previous} : data.progress;
+      const p = data.purchase_collection || data.promo_code ? {...previous} : data.progress;
       p.collections=previous?.collections||[];
+      p.promoRedeemed=!!previous?.promoRedeemed;
+      if(data.promo_code){
+        if(p.promoRedeemed || data.promo_code!=='SKILLUP9999')return json(res,{message:'Промокод недоступен'},422);
+        p.promoRedeemed=true;p.gems+=9999;
+      }
       if(data.purchase_collection && !p.collections.includes(data.purchase_collection)){
         const price={aurora:18,solar:45,prism:90}[data.purchase_collection];
         if(!(price<=p.gems))return json(res,{message:'Недостаточно гемов'},422);
@@ -453,8 +458,8 @@ try {
     await click('#series-new');await click('#back-games');await click('#back-today');await click('#to-me');
   });
 
-  await check('Five persistent themes and two interactive computing games',async()=>{
-    for(const theme of ['night','rose','light','forest','violet']){
+  await check('Nine persistent themes and two interactive computing games',async()=>{
+    for(const theme of ['ocean','amber','plum','sand','night','rose','light','forest','violet']){
       await click('input[name="theme"][value="'+theme+'"]');
       assert.equal(await ev('document.documentElement.dataset.theme'),theme);
       await click('#profile-save');
@@ -544,8 +549,8 @@ try {
   await check('Offline reload and dirty state sync on reconnect', async () => {
     await wait('navigator.serviceWorker.controller');
     const cache = await ev('caches.keys()');
-    assert(cache.includes('skillup-v15'));
-    const urls = await ev('caches.open("skillup-v15").then(c=>c.keys()).then(r=>r.map(i=>i.url))');
+    assert(cache.includes('skillup-v16'));
+    const urls = await ev('caches.open("skillup-v16").then(c=>c.keys()).then(r=>r.map(i=>i.url))');
     for(const file of ['study.js','profile.js','arcade.js','spatial.js'])assert(urls.some(url=>url.endsWith('/'+file)));
     assert(urls.every((url) => !url.includes('/api/')));
     await click('#back-today');
@@ -642,12 +647,18 @@ try {
     await wait('S.gems===11 && savedFrame()==="aurora"');
     await click('input[name=frame][value=basic]');await click('#profile-save');
     await click('input[name=frame][value=aurora]');await click('#profile-save');assert.equal(await ev('S.gems'),11);
+    await input('#promo-code','skillup9999');await ev('document.querySelector("#promo-form").requestSubmit()');
+    await wait('S.gems===10010 && S.promoRedeemed && !document.querySelector("#app").inert');
+    await input('#promo-code','skillup9999');await ev('document.querySelector("#promo-form").requestSubmit()');
+    await wait('!document.querySelector("#app").inert');assert.equal(await ev('S.gems'),10010);
     await click('#back-today');assert.equal(await ev('document.querySelector("#to-me").dataset.frame'),'aurora');
   });
 
   await check('Spatial puzzles: slide, undo, resume, reflect and finish',async()=>{
     await click('#open-games');await click('[data-category="Пространство"]');await click('#to-mosaic');
     const before=await ev('JSON.stringify(S.arcade.mosaic.tiles)');
+    for(let i=0;i<6;i++)await ev(`(()=>{const s=document.querySelector("#mosaic-scene");s.value="${i}";s.dispatchEvent(new Event('change'));})()`);
+    assert.equal(await ev('S.arcade.mosaic.scene'),5);
     await click('[data-slide]:not(:disabled)');await click('#back-games');await click('#to-mosaic');
     assert.equal(await ev('S.arcade.mosaic.moves'),1);await click('#slide-undo');
     assert.equal(await ev('JSON.stringify(S.arcade.mosaic.tiles)'),before);
@@ -681,12 +692,16 @@ try {
     await click('#puzzle-new');await click('#back-games');await click('#to-cargo');
     const mask=await ev('(()=>{const r=S.arcade.cargo;for(let m=1;m<64;m++){const t=cargoTotals(r,m);if(t.weight<=r.capacity && t.value===bestCargo(r))return m;}})()');
     for(let i=0;i<6;i++)if(mask&(1<<i))await click('[data-cargo="'+i+'"]');await click('#cargo-check');await click('#puzzle-new');await click('#back-games');
-    await click('#to-lock');await input('#lock-digit-1','111');await ev('document.querySelector("#lock-form").requestSubmit()');assert.equal(await ev('S.arcade.lock.guesses.length'),0);
+    await click('#to-lock');await input('#lock-digit-1','x');await ev('document.querySelector("#lock-form").requestSubmit()');assert.equal(await ev('S.arcade.lock.guesses.length'),0);
+    assert.deepEqual(await ev('lockMarks("901","999")'),['exact','absent','absent']);
+    assert.deepEqual(await ev('lockMarks("090","900")'),['moved','moved','exact']);
+    assert.deepEqual(await ev('lockMarks("000","000")'),['exact','exact','exact']);
     assert.deepEqual(await ev('lockMarks("123","135")'),['exact','moved','absent']);
     await input('#lock-digit-1','2');assert(await ev('document.activeElement.id==="lock-digit-2"'));
     await input('#lock-digit-2','');await ev('document.querySelector("#lock-digit-2").dispatchEvent(new KeyboardEvent("keydown",{key:"Backspace",cancelable:true}))');
     assert(await ev('document.activeElement.id==="lock-digit-1" && !document.activeElement.value'));
-    const code=await ev('S.arcade.lock.code');await input('#lock-digit-1',code==='123'?'456':'123');await ev('document.querySelector("#lock-form").requestSubmit()');
+    await ev('S.arcade.lock.code="901"');const code='901';await input('#lock-digit-1','999');await ev('document.querySelector("#lock-form").requestSubmit()');
+    assert.deepEqual(await ev('Array.from(document.querySelectorAll("#lock-last .lock-cell"),cell=>cell.classList[1])'),['exact','absent','absent']);
     await click('#back-games');await click('#to-lock');assert.equal(await ev('document.querySelectorAll(".lock-log li").length'),1);
     await input('#lock-digit-1',code);await ev('document.querySelector("#lock-form").requestSubmit()');await click('#puzzle-new');await click('#back-games');
   });
