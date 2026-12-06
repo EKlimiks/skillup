@@ -549,9 +549,9 @@ try {
   await check('Offline reload and dirty state sync on reconnect', async () => {
     await wait('navigator.serviceWorker.controller');
     const cache = await ev('caches.keys()');
-    assert(cache.includes('skillup-v17'));
-    const urls = await ev('caches.open("skillup-v17").then(c=>c.keys()).then(r=>r.map(i=>i.url))');
-    for(const file of ['study.js','profile.js','arcade.js','spatial.js'])assert(urls.some(url=>url.endsWith('/'+file)));
+    assert(cache.includes('skillup-v18'));
+    const urls = await ev('caches.open("skillup-v18").then(c=>c.keys()).then(r=>r.map(i=>i.url))');
+    for(const file of ['study.js','profile.js','arcade.js','spatial.js','sketch.js','sketch-model.json'])assert(urls.some(url=>url.endsWith('/'+file)));
     assert(urls.every((url) => !url.includes('/api/')));
     await click('#back-today');
     await page('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
@@ -567,6 +567,27 @@ try {
       assert(await ev('S.arcade[screen]!==window.oldRound && S.gems===window.oldGems && !navigator.onLine'));
       await click('#back-games');
     }
+    await click('[data-category="Творчество"]');await click('#to-sketch');
+    await wait('document.querySelector("#sketch-pad")?.dataset.ready');
+    await click('#draw-check');assert(await ev('document.querySelector("#draw-result").textContent.includes("штрихов")'));
+    await ev('document.querySelector("#sketch-pad").scrollIntoView({block:"center"})');
+    const box=await ev('document.querySelector("#sketch-pad").getBoundingClientRect().toJSON()');
+    const star=Array.from({length:11},(_,i)=>{
+      const angle=Math.PI*i/5-Math.PI/2,radius=i%2?.15:.37;
+      return {x:box.x+(0.5+radius*Math.cos(angle))*box.width,y:box.y+(0.5+radius*Math.sin(angle))*box.height};
+    });
+    await page('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',buttons:1,clickCount:1,...star[0]});
+    for(const point of star.slice(1))await page('Input.dispatchMouseEvent',{type:'mouseMoved',buttons:1,...point});
+    await page('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',buttons:0,clickCount:1,...star.at(-1)});
+    const prediction='classifySketch(await getSketchModel(),sketchFeatures(document.querySelector("#sketch-pad"))).label';
+    assert.equal(await ev('(async()=>'+prediction+')()'),'star');
+    await click('#draw-check');await wait('document.querySelector("#draw-result").textContent.includes("звезду")');
+    await click('#ink-undo');assert(await ev('!sketchFeatures(document.querySelector("#sketch-pad"))'));
+    await click('#ink-redo');
+    await click('#back-games');await click('#to-sketch');await wait('document.querySelector("#sketch-pad")?.dataset.ready');
+    assert.equal(await ev('(async()=>'+prediction+')()'),'star');
+    await click('#draw-next');assert(await ev('!document.querySelector("#draw-task").textContent.includes("жирафа")'));
+    await click('#back-games');
     await click('#back-today');
     await click('#to-me');
     await wait('document.querySelector(".synced").textContent === "Офлайн"');
@@ -609,7 +630,7 @@ try {
       await click('[data-tab="today"]');
       await click('#open-games');
       await wait('document.querySelector("#to-word use")?.getBBox().width>0');
-      assert.equal(await ev('document.querySelectorAll(".arcade-tile .ui-icon use").length === 12'),true);
+      assert.equal(await ev('document.querySelectorAll(".arcade-tile .ui-icon use").length === 13'),true);
       for(const id of ['word','math','pairs','series','bits','algorithm','mosaic','mirrors','circuit','cipher','cargo','lock','focus','map','me']){
         if(id==='focus')await click('#back-today');
         await click('#to-'+id);

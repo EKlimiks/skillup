@@ -169,7 +169,7 @@ function screenToday() {
 
       <button class="arcade-entry" id="open-games">
         <svg class="ui-icon" aria-hidden="true"><use href="ui-icons.svg#grid-2x2"></use></svg>
-        <span><b>Игровая пауза</b><small>Выбрать игру · ${GAME_MENU.length} игр</small></span>
+        <span><b>Игровая пауза</b><small>${GAME_MENU.length} игр и скетчбук</small></span>
         <svg class="ui-icon" aria-hidden="true"><use href="ui-icons.svg#chevron-right"></use></svg>
       </button>
 
@@ -480,6 +480,7 @@ function screenMe() {
 /* ─────────────── отрисовка ─────────────── */
 
 function render() {
+  if(closeSketch)closeSketch();
   const nav = document.querySelector('.nav');
   const accessible = S.settings.onboarded && loggedIn() && screen !== 'auth';
   const studying = session && !session.paused;
@@ -510,6 +511,8 @@ function render() {
 
   if (screen==='arcade') {
     app.innerHTML=arcadeMenu();bind();
+  } else if (screen==='sketch') {
+    app.innerHTML=sketchScreen();bind();bindSketch();
   } else if (Object.hasOwn(EXTRA_GAMES,screen)) {
     app.innerHTML=extraGameScreen();bind();
   } else if (['word','math','pairs','series','bits','algorithm'].includes(screen)) {
@@ -589,6 +592,7 @@ function bind() {
   bindPuzzleGames(on);
   bindLogicGames(on);
   bindExtraGames(on);
+  on('#to-sketch','click',()=>{screen='sketch';render();});
   on('#open-games','click',()=>{arcadeCategory='Все';screen='arcade';render();document.querySelector('#arcade-heading').focus();});
   on('#back-games','click',()=>{
     const game=screen;screen='arcade';render();document.querySelector('#to-'+game)?.focus();
@@ -695,7 +699,9 @@ function bind() {
   on('#del-acc', 'click', async () => {
     if (!confirm('Удалить аккаунт вместе со всем прогрессом на сервере? Это нельзя отменить.')) return;
     try {
+      const sketchOwner='user:'+S.owner;
       await apiDeleteAccount();
+      await removeSketch(sketchOwner).catch(()=>toast('Не удалось удалить локальную копию рисунка.'));
       focusState.running = false;
       authMode = 'login';
       toast('Аккаунт удалён', 'info');

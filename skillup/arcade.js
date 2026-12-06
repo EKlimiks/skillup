@@ -14,10 +14,11 @@ const GAME_MENU = [
 ];
 let arcadeCategory='Все';
 function arcadeMenu(){
-  const categories=['Все','Пространство','Логика','Числа','Слова','Наука'];
+  const categories=['Все','Творчество','Пространство','Логика','Числа','Слова','Наука'];
   const filters=categories.map(name=>
     `<button data-category="${name}" aria-pressed="${arcadeCategory===name}">${name}</button>`).join('');
-  const cards=GAME_MENU.filter(game=>arcadeCategory==='Все'||game[3]===arcadeCategory)
+  const activities=[...GAME_MENU,['sketch','Скетчбук','Нарисуй предмет по заданию','Творчество','pencil']];
+  const cards=activities.filter(game=>arcadeCategory==='Все'||game[3]===arcadeCategory)
     .map(([id,title,description,,icon])=>`
       <button class="arcade-tile" id="to-${id}">
         <svg class="ui-icon" aria-hidden="true"><use href="ui-icons.svg#${icon}"></use></svg>
